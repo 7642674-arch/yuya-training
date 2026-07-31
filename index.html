@@ -26,13 +26,13 @@
   body{
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;
     background:var(--bg);color:var(--ink);
-    padding-bottom:48px;
+    padding-bottom:calc(48px + env(safe-area-inset-bottom));
   }
   .wrap{max-width:520px;margin:0 auto;padding:0 16px}
 
   header{
     background:var(--ink);color:#fff;
-    padding:20px 0 58px;
+    padding:calc(20px + env(safe-area-inset-top)) 0 58px;
   }
   .hd-top{display:flex;justify-content:space-between;align-items:baseline}
   .hd-title{font-size:1.05rem;font-weight:800;letter-spacing:.06em}
