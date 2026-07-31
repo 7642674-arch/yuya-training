@@ -322,6 +322,9 @@ const TYPES = {
     ["グーパー運動 50回","指筋・突き指予防",
       D(["腕を前に伸ばし、全力でグーを2秒握る","指を全開にしてパーを2秒。指と指の間を最大に開く","テンポよく50回。慣れたら風呂の中で(水の抵抗で負荷アップ)"],
         "オーバーカットの突き指対策は「指を支える筋肉を強くする」のが根本。合わせて、バレー時に親指の付け根にテーピングを1周巻くと再発率が大きく下がる",null)],
+    ["腕立て伏せ 10回×2(任意)","胸・腕の先行スタート※肩が痛くない日だけ",
+      D(["手は肩幅より少し広く、指を軽く外向きに。頭〜かかと一直線","息を吸いながら3秒かけて胸を床に近づける。肘は体から45度","息を吐きながら押し上げる。キツければ膝つきでOK、それでも胸には効く","肩の痛みが少しでも出たら即中止。その日はスキップして構わない"],
+        "胸と腕(上腕三頭筋)を今から先行して起こしておく種目。フェーズ2で本格化する上半身メニューへの助走。時間がない日は飛ばしてOKの任意枠","肩が痛いのに我慢してやる/腰が反って落ちる")],
     ["プランク30秒×3+デッドバグ10回×2","体幹=スパイクの力を逃さない幹",
       D(["プランク:うつ伏せから肘とつま先で支え、頭〜かかと一直線を30秒×3。呼吸は止めない","デッドバグ:仰向けで両腕を天井へ、両膝を90度に上げる","腰と床の隙間を潰す(骨盤を軽く後傾)。ここが最重要のセット位置","息を吐きながら、右腕を頭の向こうへ・左脚を前へ、床すれすれまでゆっくり伸ばす","息を吸いながら戻し、反対側。左右で1回、計10回"],
         "デッドバグは「腰を守りながら体幹を鍛える」最優秀種目。スパイク時に空中で体がブレない・着地が安定する土台になる","伸ばした時に腰が床から浮く(反り腰)。浮くなら伸ばす距離を半分にする。距離より腰の密着が優先")]
@@ -350,6 +353,9 @@ const TYPES = {
     ["ハム&ふくらはぎ 各30秒×左右","裏側の柔軟性=ジャンプの可動域",
       D(["ハム:仰向けで片脚を上げ、足裏にタオルをかけて両手で持つ。膝を伸ばしたまま気持ちいい所まで手前に引いて30秒","ふくらはぎ(1):壁に両手をつき、後ろ脚のかかとを床に付けたまま壁を押す。膝を伸ばして30秒","ふくらはぎ(2):同じ体勢で後ろ脚の膝を軽く曲げて30秒。アキレス腱近くの深い筋肉(ヒラメ筋)に切り替わる"],
         "ヒラメ筋は攣りの主犯格になりやすい筋肉で、膝を曲げた(2)でしか伸びない。攣り対策として(2)は省略しないこと",null)],
+    ["足裏ローラー 左右1分","攣り常習の足裏を直接ケア",
+      D(["椅子に座り、足裏ローラー(orゴルフボール)を土踏まずの下に置く","体重を少しかけながら、かかと〜指の付け根まで全体をゆっくり転がす","特に指の付け根の下(攣りやすいポイント)は10秒止まって圧をかける","立って体重をかけるとさらに強くできるが、痛気持ちいい範囲で"],
+        "バレー後と夜の習慣にすると攣り頻度が目に見えて減る。タオルギャザー(鍛える)とローラー(ほぐす)の二刀流が足裏対策の完成形",null)],
     ["股関節90/90 30秒×左右","股関節の回旋=スパイクの捻りとレシーブの低さ",
       D(["床に座り、前脚を膝90度で体の前に寝かせ、後ろ脚も膝90度で体の横に寝かせる","背筋を伸ばしたまま、股関節から折るように胸を前脚の膝へ近づける","前脚側のお尻の深部が伸びる所で深呼吸しながら30秒。左右入れ替えて同様に"],
         "股関節が回るようになると、レシーブで低く構えるのが楽になり、スパイクの体の捻りも大きくなる。座って脚を組み替えるだけなのでテレビ前で",null)]
@@ -583,10 +589,14 @@ function render(){
   const main = document.getElementById("main");
 
   const isVolley = type==="volley";
-  const trainRows = t.train.map((x,n)=>taskRow("t"+n, x, dayChecks)).join("");
+  let trainRows = t.train.map((x,n)=>taskRow("t"+n, x, dayChecks)).join("");
+  if(isVolley){
+    trainRows += `<div class="sec-label">ケア・ストレッチ(やった分だけチェック)</div>`;
+    trainRows += TYPES.recovery.train.map((x,n)=>taskRow("r"+n, x, dayChecks)).join("");
+  }
   const mealRows  = MEALS.map((x,n)=>taskRow("m"+n, x, dayChecks)).join("");
   const nightRows = NIGHT.map((x,n)=>taskRow("n"+n, x, dayChecks)).join("");
-  const total = t.train.length + MEALS.length + NIGHT.length;
+  const total = t.train.length + MEALS.length + NIGHT.length + (isVolley ? TYPES.recovery.train.length : 0);
   const done = Object.values(dayChecks).filter(Boolean).length;
   const pct = Math.min(100, Math.round(done/total*100));
 
@@ -703,8 +713,9 @@ function makeStoryCard(){
   t.train.forEach((x,n)=>{ if(dayChecks["t"+n]) doneList.push(x[0].split(" ")[0]); });
   MEALS.forEach((x,n)=>{ if(dayChecks["m"+n]) doneList.push(MEAL_SHORT[n]||x[0]); });
   NIGHT.forEach((x,n)=>{ if(dayChecks["n"+n]) doneList.push(NIGHT_SHORT[n]||x[0]); });
+  TYPES.recovery.train.forEach((x,n)=>{ if(dayChecks["r"+n]) doneList.push(x[0].split(" ")[0]); });
   const doneN = doneList.length;
-  const totalN = t.train.length + MEALS.length + NIGHT.length;
+  const totalN = t.train.length + MEALS.length + NIGHT.length + (plan[todayIdx]==="volley" ? TYPES.recovery.train.length : 0);
 
   let streak = 0;
   for(let i=0;i<365;i++){
