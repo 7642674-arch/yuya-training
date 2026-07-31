@@ -37,7 +37,14 @@
   .hd-top{display:flex;justify-content:space-between;align-items:baseline}
   .hd-title{font-size:1.05rem;font-weight:800;letter-spacing:.06em}
   .hd-title span{color:var(--yellow)}
-  .hd-week{font-size:.72rem;color:#AEB8D2;font-variant-numeric:tabular-nums}
+  .hd-week{font-size:.72rem;color:#AEB8D2;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px}
+  .wk-nav{
+    background:rgba(255,255,255,.14);border:none;color:#fff;
+    border-radius:8px;width:28px;height:28px;line-height:1;
+    font-size:1rem;font-weight:800;cursor:pointer;font-family:inherit;
+  }
+  .wk-nav:disabled{opacity:.3}
+  .wk-nav:active{background:rgba(255,255,255,.3)}
   .hd-goal{margin-top:10px;display:inline-flex;gap:14px;font-size:.72rem;color:#C9D2E8}
   .hd-goal b{color:var(--yellow);font-size:.95rem;font-variant-numeric:tabular-nums}
 
@@ -148,6 +155,15 @@
   .volley-btn.on{background:var(--blue);color:#fff}
   .volley-btn:active{transform:scale(.98)}
 
+  .memo-box{
+    width:100%;min-height:76px;margin-top:2px;
+    padding:10px 12px;font-size:.84rem;line-height:1.6;
+    border:2px solid var(--line);border-radius:12px;color:var(--ink);
+    font-family:inherit;resize:vertical;background:#FDFDF8;
+  }
+  .memo-box:focus{outline:none;border-color:var(--yellow)}
+  .memo-hint{font-size:.66rem;color:var(--muted);margin-top:4px;text-align:right}
+
   .note{font-size:.72rem;color:var(--muted);line-height:1.6;padding:0 6px;margin-top:4px}
   .w-row{display:flex;align-items:center;gap:8px}
   .w-row input{
@@ -218,7 +234,11 @@
   <div class="wrap">
     <div class="hd-top">
       <div class="hd-title">勇也式 <span>肉体改造</span>カレンダー</div>
-      <div class="hd-week" id="weekLabel"></div>
+      <div class="hd-week">
+        <button class="wk-nav" id="wkPrev" aria-label="前の週">‹</button>
+        <span id="weekLabel"></span>
+        <button class="wk-nav" id="wkNext" aria-label="次の週">›</button>
+      </div>
     </div>
     <div class="hd-goal">
       <div>目標体重 <b>70.0</b>kg</div>
@@ -412,7 +432,9 @@ const DW = ["月","火","水","木","金","土","日"];
 let volleyDays = [];
 let checks = {};
 let weights = {};   // { "2026-07-31": 66.0 }
+let memos = {};     // { "2026-07-31": "今日のメモ" }
 let selIdx = null;
+let weekOffset = 0; // 0=今週 / -1=先週 / -2=2週前…
 let openDetails = {};   // 表示中のやり方(描画で維持)
 
 function monday(d){
@@ -444,10 +466,7 @@ async function load(){
   try{ const v = await window.storage.get("yuya:volleydays"); if(v) volleyDays = JSON.parse(v.value); }catch(e){}
   try{ const c = await window.storage.get("yuya:checks"); if(c) checks = JSON.parse(c.value); }catch(e){}
   try{ const w = await window.storage.get("yuya:weight"); if(w) weights = JSON.parse(w.value); }catch(e){}
-  const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-30);
-  let dirty=false;
-  for(const k in checks){ if(new Date(k) < cutoff){ delete checks[k]; dirty=true; } }
-  if(dirty) saveChecks();
+  try{ const m = await window.storage.get("yuya:memos"); if(m) memos = JSON.parse(m.value); }catch(e){}
 }
 async function saveVolley(){
   try{ await window.storage.set("yuya:volleydays", JSON.stringify(volleyDays)); }catch(e){ toast("保存できませんでした"); }
@@ -457,6 +476,12 @@ async function saveChecks(){
 }
 async function saveWeights(){
   try{ await window.storage.set("yuya:weight", JSON.stringify(weights)); }catch(e){ toast("保存できませんでした"); }
+}
+async function saveMemos(){
+  try{ await window.storage.set("yuya:memos", JSON.stringify(memos)); }catch(e){ toast("保存できませんでした"); }
+}
+function esc(s){
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 }
 
 /* ========== 体重ログ ========== */
@@ -565,16 +590,20 @@ function renderWeight(){
 
 function render(){
   const plan = buildPlan();
-  const end = new Date(week0); end.setDate(end.getDate()+6);
+  const isThisWeek = weekOffset===0;
+  const wkStart = new Date(week0); wkStart.setDate(wkStart.getDate()+weekOffset*7);
+  const end = new Date(wkStart); end.setDate(end.getDate()+6);
+  const wkSuffix = isThisWeek ? "" : (weekOffset===-1 ? " (先週)" : ` (${-weekOffset}週前)`);
   document.getElementById("weekLabel").textContent =
-    (week0.getMonth()+1)+"/"+week0.getDate()+" - "+(end.getMonth()+1)+"/"+end.getDate();
+    (wkStart.getMonth()+1)+"/"+wkStart.getDate()+" - "+(end.getMonth()+1)+"/"+end.getDate()+wkSuffix;
+  document.getElementById("wkNext").disabled = isThisWeek;
 
   const strip = document.getElementById("strip"); strip.innerHTML="";
   for(let i=0;i<7;i++){
-    const d = new Date(week0); d.setDate(d.getDate()+i);
+    const d = new Date(wkStart); d.setDate(d.getDate()+i);
     const t = TYPES[plan[i]];
     const el = document.createElement("div");
-    el.className = "day-chip"+(i===selIdx?" sel":"")+(i===todayIdx?" today":"");
+    el.className = "day-chip"+(i===selIdx?" sel":"")+(isThisWeek&&i===todayIdx?" today":"");
     el.innerHTML = `<div class="dw">${DW[i]}</div><div class="dt">${d.getMonth()+1}/${d.getDate()}</div>`+
       (plan[i]==="volley" ? `<span class="ball"></span>` :
        `<span class="tag" style="color:${t.color};background:${t.color}18">${t.name.slice(0,4)}</span>`);
@@ -583,7 +612,7 @@ function render(){
   }
 
   const i = selIdx, type = plan[i], t = TYPES[type];
-  const d = new Date(week0); d.setDate(d.getDate()+i);
+  const d = new Date(wkStart); d.setDate(d.getDate()+i);
   const dateKey = fmt(d);
   const dayChecks = checks[dateKey] || {};
   const main = document.getElementById("main");
@@ -603,7 +632,7 @@ function render(){
   main.innerHTML = `
     <div class="card">
       <div class="day-head">
-        <div class="day-big">${DW[i]}曜日${i===todayIdx?" · 今日":""}</div>
+        <div class="day-big">${d.getMonth()+1}/${d.getDate()} ${DW[i]}曜${isThisWeek&&i===todayIdx?" · 今日":""}</div>
         <div class="type-badge" style="background:${t.color}">${t.name}</div>
       </div>
       <div class="day-sub">${t.sub}</div>
@@ -620,10 +649,15 @@ function render(){
 
       <div class="progress"><i style="width:${pct}%"></i></div>
       <div class="progress-tx">${done} / ${total} 完了</div>
+
+      <div class="sec-label">この日のメモ・日記</div>
+      <textarea class="memo-box" id="dayMemo" maxlength="500"
+        placeholder="今日の調子・気づき・食べたものなど自由にメモ">${esc(memos[dateKey]||"")}</textarea>
+      <div class="memo-hint">欄の外をタップで自動保存。今日のメモはストーリーカードにも載ります</div>
     </div>
-    <button class="volley-btn ${isVolley?"on":""}" id="vbtn">
+    ${isThisWeek?`<button class="volley-btn ${isVolley?"on":""}" id="vbtn">
       ${isVolley?"バレーの日を解除する":"この日をバレーの日にする"}
-    </button>
+    </button>`:""}
   `;
 
   main.querySelectorAll(".task-row").forEach(el=>{
@@ -642,12 +676,21 @@ function render(){
       render();
     };
   });
-  document.getElementById("vbtn").onclick = async ()=>{
+  const vb = document.getElementById("vbtn");
+  if(vb) vb.onclick = async ()=>{
     const turningOn = !volleyDays.includes(i);
     if(turningOn) volleyDays.push(i);
     else volleyDays = volleyDays.filter(x=>x!==i);
     await saveVolley(); render();
     toast(turningOn?"バレーの日に設定。翌日は自動で回復日になります":"解除しました");
+  };
+
+  document.getElementById("dayMemo").onchange = async (e)=>{
+    const v = e.target.value.trim();
+    if(v) memos[dateKey] = v;
+    else delete memos[dateKey];
+    await saveMemos();
+    toast("メモを保存しました");
   };
 
   document.getElementById("footNote").innerHTML =
@@ -812,6 +855,13 @@ function makeStoryCard(){
     c.textAlign="center";
   }
 
+  // 今日のメモ(done箱とグラフ箱の隙間に1行で表示)
+  const memoTx = (memos[dateKey]||"").trim().replace(/\s+/g," ");
+  if(memoTx){
+    c.fillStyle="#F5B921"; c.font=F(700,30); c.textAlign="center";
+    c.fillText("📝 "+(memoTx.length>26?memoTx.slice(0,26)+"…":memoTx), W/2, 1458);
+  }
+
   // グラフ
   const es = Object.entries(weights).sort((a,b)=>a[0].localeCompare(b[0])).slice(-14);
   c.fillStyle="rgba(255,255,255,.06)";
@@ -876,6 +926,9 @@ document.getElementById("storyShare").onclick = async ()=>{
     toast("画像を保存しました。インスタから選んで投稿してください");
   }
 };
+
+document.getElementById("wkPrev").onclick = ()=>{ weekOffset--; openDetails={}; render(); };
+document.getElementById("wkNext").onclick = ()=>{ if(weekOffset<0){ weekOffset++; openDetails={}; render(); } };
 
 (async ()=>{
   await load();
