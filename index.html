@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#14213D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>勇也式 肉体改造カレンダー</title>
+<style>
+  :root{
+    --ink:#14213D;
+    --blue:#2456C9;
+    --yellow:#F5B921;
+    --bg:#EEF1F6;
+    --card:#FFFFFF;
+    --green:#2E9E6B;
+    --red:#D64545;
+    --muted:#7A8299;
+    --line:#E3E7EF;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{font-size:16px}
+  body{
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;
+    background:var(--bg);color:var(--ink);
+    padding-bottom:48px;
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px}
+
+  header{
+    background:var(--ink);color:#fff;
+    padding:20px 0 58px;
+  }
+  .hd-top{display:flex;justify-content:space-between;align-items:baseline}
+  .hd-title{font-size:1.05rem;font-weight:800;letter-spacing:.06em}
+  .hd-title span{color:var(--yellow)}
+  .hd-week{font-size:.72rem;color:#AEB8D2;font-variant-numeric:tabular-nums}
+  .hd-goal{margin-top:10px;display:inline-flex;gap:14px;font-size:.72rem;color:#C9D2E8}
+  .hd-goal b{color:var(--yellow);font-size:.95rem;font-variant-numeric:tabular-nums}
+
+  .strip{
+    display:flex;gap:6px;margin-top:-40px;
+    overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none;
+  }
+  .strip::-webkit-scrollbar{display:none}
+  .day-chip{
+    flex:1;min-width:58px;
+    background:var(--card);border:1.5px solid var(--line);
+    border-radius:14px;padding:9px 4px 7px;
+    text-align:center;cursor:pointer;
+    transition:transform .12s ease, border-color .12s ease;
+  }
+  .day-chip:active{transform:scale(.95)}
+  .day-chip .dw{font-size:.78rem;font-weight:800}
+  .day-chip .dt{font-size:.62rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .day-chip .tag{margin-top:4px;font-size:.56rem;font-weight:800;border-radius:6px;padding:2px 0;display:block}
+  .day-chip.sel{border-color:var(--blue);box-shadow:0 3px 10px rgba(36,86,201,.18)}
+  .day-chip.today .dw::after{content:"●";font-size:.5rem;color:var(--yellow);margin-left:3px;vertical-align:2px}
+  .ball{
+    width:14px;height:14px;border-radius:50%;
+    background:conic-gradient(var(--yellow) 0 120deg, var(--blue) 120deg 240deg, var(--yellow) 240deg 360deg);
+    display:inline-block;margin-top:3px;
+  }
+
+  .main{margin-top:6px}
+  .card{
+    background:var(--card);border-radius:18px;
+    padding:18px 16px;margin-bottom:14px;
+    box-shadow:0 2px 10px rgba(20,33,61,.06);
+  }
+  .day-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+  .day-big{font-size:1.6rem;font-weight:900;letter-spacing:.02em}
+  .type-badge{font-size:.72rem;font-weight:800;color:#fff;padding:5px 12px;border-radius:999px}
+  .day-sub{font-size:.78rem;color:var(--muted);margin-bottom:2px}
+  .time-chip{
+    display:inline-block;margin-top:6px;
+    font-size:.72rem;font-weight:700;color:var(--ink);
+    background:#FBF3DC;border:1px solid #F0DFAE;
+    border-radius:999px;padding:4px 12px;
+  }
+
+  .sec-label{
+    font-size:.68rem;font-weight:800;color:var(--muted);
+    letter-spacing:.14em;margin:14px 0 8px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .sec-label::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  .task{border-bottom:1px dashed var(--line)}
+  .task:last-child{border-bottom:none}
+  .task-row{display:flex;align-items:flex-start;gap:10px;padding:10px 2px;cursor:pointer}
+  .cb{
+    width:22px;height:22px;flex-shrink:0;margin-top:1px;
+    border:2px solid #C4CBDB;border-radius:7px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:.8rem;color:#fff;font-weight:900;
+    transition:background .12s;
+  }
+  .task.done .cb{background:var(--yellow);border-color:var(--yellow);color:var(--ink)}
+  .tx{font-size:.86rem;line-height:1.45;flex:1}
+  .tx small{display:block;color:var(--muted);font-size:.72rem;margin-top:1px}
+  .task.done .tx{color:var(--muted);text-decoration:line-through;text-decoration-color:#C4CBDB}
+  .howto-btn{
+    flex-shrink:0;align-self:center;
+    font-size:.66rem;font-weight:800;color:var(--blue);
+    border:1.5px solid var(--blue);border-radius:999px;
+    padding:4px 10px;cursor:pointer;background:none;
+    font-family:inherit;
+  }
+  .howto-btn.open{background:var(--blue);color:#fff}
+  .detail{
+    display:none;
+    margin:0 2px 12px 32px;
+    background:#F4F7FD;border-left:3px solid var(--blue);
+    border-radius:0 10px 10px 0;
+    padding:11px 13px;
+    font-size:.78rem;line-height:1.7;
+  }
+  .detail.open{display:block}
+  .detail ol{padding-left:1.2em;margin-bottom:4px}
+  .detail li{margin-bottom:2px}
+  .detail .pt{color:var(--blue);font-weight:800;font-size:.72rem;letter-spacing:.05em}
+  .detail .ng{color:var(--red);font-weight:800;font-size:.72rem}
+
+  .progress{height:6px;background:var(--line);border-radius:99px;margin-top:14px;overflow:hidden}
+  .progress i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--yellow));border-radius:99px;transition:width .25s}
+  .progress-tx{font-size:.68rem;color:var(--muted);margin-top:5px;text-align:right;font-variant-numeric:tabular-nums}
+
+  .volley-btn{
+    width:100%;margin-top:6px;padding:13px;border-radius:14px;
+    font-size:.88rem;font-weight:800;cursor:pointer;
+    background:var(--card);color:var(--blue);
+    border:2px solid var(--blue);font-family:inherit;
+  }
+  .volley-btn.on{background:var(--blue);color:#fff}
+  .volley-btn:active{transform:scale(.98)}
+
+  .note{font-size:.72rem;color:var(--muted);line-height:1.6;padding:0 6px;margin-top:4px}
+  .w-row{display:flex;align-items:center;gap:8px}
+  .w-row input{
+    width:90px;padding:10px 12px;font-size:1.05rem;font-weight:800;
+    border:2px solid var(--line);border-radius:12px;color:var(--ink);
+    font-family:inherit;font-variant-numeric:tabular-nums;
+  }
+  .w-row input:focus{outline:none;border-color:var(--blue)}
+  .w-unit{font-size:.8rem;font-weight:700;color:var(--muted)}
+  .w-row button{
+    flex:1;padding:11px;border:none;border-radius:12px;
+    background:var(--ink);color:var(--yellow);
+    font-size:.82rem;font-weight:800;cursor:pointer;font-family:inherit;
+  }
+  .w-row button:active{transform:scale(.98)}
+  .w-stats{display:flex;gap:14px;margin:12px 0 4px;font-size:.72rem;color:var(--muted)}
+  .w-stats b{display:block;font-size:1rem;color:var(--ink);font-variant-numeric:tabular-nums}
+  .w-stats .up{color:var(--green)}
+  .w-stats .dn{color:var(--red)}
+  .w-hint{font-size:.68rem;color:var(--muted);margin-top:6px;line-height:1.5}
+  .cheat div{font-size:.76rem;line-height:1.55;padding:7px 2px;border-bottom:1px dashed var(--line)}
+  .cheat div:last-child{border-bottom:none}
+  .cheat b{display:inline-block;min-width:52px;color:var(--blue);font-size:.7rem}
+
+  .note b{color:var(--ink)}
+  .toast{
+    position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(80px);
+    background:var(--ink);color:#fff;font-size:.78rem;font-weight:700;
+    padding:10px 18px;border-radius:999px;opacity:0;
+    transition:all .25s;pointer-events:none;white-space:nowrap;
+  }
+  .toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+  @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="hd-top">
+      <div class="hd-title">勇也式 <span>肉体改造</span>カレンダー</div>
+      <div class="hd-week" id="weekLabel"></div>
+    </div>
+    <div class="hd-goal">
+      <div>目標体重 <b>70.0</b>kg</div>
+      <div>現在 <b id="hdNow">-</b>kg</div>
+      <div>タンパク質 <b>105-130</b>g/日</div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="strip" id="strip"></div>
+  <div class="main" id="main"></div>
+
+  <div class="card" id="wcard">
+    <div class="sec-label">体重ログ(朝イチ・トイレ後・朝食前)</div>
+    <div class="w-row">
+      <input type="number" id="wval" inputmode="decimal" step="0.1" min="40" max="120" placeholder="66.0">
+      <span class="w-unit">kg</span>
+      <button id="wsave">今日の体重を記録</button>
+    </div>
+    <div class="w-stats" id="wstats"></div>
+    <svg id="wchart" viewBox="0 0 320 100" width="100%" preserveAspectRatio="none"></svg>
+    <div class="w-hint">毎日の上下は水分の揺れ。見るのは「週平均」だけでOK。目標ペース:週+0.2〜0.3kg</div>
+  </div>
+  <div class="card">
+    <div class="sec-label">タンパク質早見表(迷ったらここ)</div>
+    <div class="cheat">
+      <div><b>25g級</b>サラダチキン/粉プロテイン+牛乳/鶏むね・豚・牛・鮭 手のひら1枚</div>
+      <div><b>15g級</b>サバ缶1缶(19g)/ツナ缶1缶(12g)/ギリシャヨーグルト(10g)</div>
+      <div><b>8g級</b>納豆1パック/焼き鳥1本/牛乳1杯(7g)/チーズ2個(7g)/魚肉ソーセージ(7g)</div>
+      <div><b>6g級</b>卵1個/ゆで卵1個/豆腐半丁</div>
+      <div><b>4g級</b>ご飯1膳/普通のヨーグルト1個</div>
+    </div>
+    <div class="w-hint">1日のノルマ:朝25+昼35+15時25+夜35=約120g。各枠は独立、朝多くても他は減らさない</div>
+  </div>
+
+  <p class="note" id="footNote"></p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ========== ローカル保存(PWA版はこの端末のlocalStorageに保存・ログイン不要) ========== */
+window.storage = {
+  async get(k){ const v = localStorage.getItem(k); if(v===null) throw new Error("not found"); return {key:k, value:v}; },
+  async set(k,v){ localStorage.setItem(k,v); return {key:k, value:v}; }
+};
+/* ========== メニュー定義 [タイトル, ひとこと, 詳しいやり方HTML] ========== */
+const D = (steps, point, ng) =>
+  `<ol>${steps.map(s=>`<li>${s}</li>`).join("")}</ol>`+
+  (point?`<div class="pt">POINT:${point}</div>`:"")+
+  (ng?`<div class="ng">NG:${ng}</div>`:"");
+
+const TYPES = {
+  lowerA:{name:"下半身A",sub:"お尻の日・右膝の根本治療",time:"朝 9:00〜9:30(送りの後・仕事前)/夕方でもOK",color:"#2456C9",train:[
+    ["クラムシェル 左右15回×2","お尻の横(中殿筋)=膝を守る筋肉",
+      D(["横向きに寝て、膝を90度に曲げてかかとをつける","かかとをつけたまま、上の膝だけを貝が開くようにゆっくり開く","開いた位置で1秒キープしてゆっくり閉じる"],
+        "骨盤が後ろに倒れないよう腰に手を当てて固定。お尻の横が熱くなればOK。慣れたら膝の上にチューブを巻いて負荷UP","体ごと後ろに倒れて開くのは効いてない証拠")],
+    ["片脚ヒップリフト 左右10回×2","お尻で持ち上げる",
+      D(["仰向けで片膝を立て、もう片方の脚は伸ばして浮かせる","かかとで床を押してお尻を上げ、肩〜膝が一直線の位置で2秒キープ","お尻を床につけずにゆっくり下ろして繰り返す"],
+        "「お尻で持ち上げる」意識。ハムがつりそうなら膝の角度を深くする","腰を反らせて上げる(腰痛のもと)")],
+    ["サイドプランク 左右20秒×2","体幹の横=着地の安定",
+      D(["横向きになり、肘を肩の真下に置く","最初は膝を曲げて床につけたままでOK(初級)","骨盤を持ち上げ、頭〜膝を一直線にしてキープ"],
+        "慣れたら脚を伸ばして頭〜足首一直線に。目標は左右45秒","骨盤が下がった状態で秒数だけ稼ぐ")],
+    ["ゴブレットスクワット 10回×3","太もも増量の主役",
+      D(["ダンベル1個を胸の前で縦に抱える","足は肩幅よりやや広め、つま先はやや外向き","お尻を後ろに引きながら3秒かけて下ろす(膝が痛くない深さまで・最初は浅くてOK)","かかとで床を押して立ち上がる"],
+        "重量は「10回目であと2回できる」くらい。3秒かけて下ろすと効果倍増","膝がつま先より内側に入る(ニーイン)=膝痛の原因動作。絶対禁止")]
+  ]},
+  shoulder:{name:"肩・手首・体幹",sub:"スパイク再建の日",time:"朝 9:00〜9:30(送りの後・仕事前)/夕方でもOK",color:"#5A3EC8",train:[
+    ["チューブ外旋・内旋 各15回×2","腱板(インナー)=肩の最重要種目",
+      D(["チューブをドアノブ等に固定し、横向きに立つ","肘を体側につけて90度に曲げる(脇にタオルを挟むと◎)","外旋:肘を支点に前腕を外側へゆっくり開く","内旋:逆向きに立って内側へ引く"],
+        "軽い負荷で丁寧に。重くする種目ではない","肘が体から離れる(効かせたい筋肉から逃げる)")],
+    ["YTW 各10回×2","肩甲骨を寄せて下げる感覚が命",
+      D(["うつ伏せ(またはお辞儀姿勢)で腕を垂らす","Y:斜め上45度に腕を上げる(親指を天井に向ける)","T:真横に上げる","W:肘を曲げて肩甲骨をギュッと寄せる"],
+        "ダンベルは1〜2kgか、なしでもOK。回数より肩甲骨の動きを感じること","肩をすくめて上げる(僧帽筋上部に逃げる)")],
+    ["チューブローイング 15回×2","スパイクで前に引っ張られる肩を後ろから支える",
+      D(["床に座って脚を伸ばし、足裏にチューブをかける","背筋を伸ばしたまま両手で引く","肘を後ろに引き、肩甲骨を寄せて1秒キープしてゆっくり戻す"],
+        "胸を張ったまま。腕ではなく肩甲骨で引く意識","背中を丸めて腕だけで引く")],
+    ["リストカール 表裏20回×2","手首強化=スパイクのスナップ",
+      D(["椅子に座り、前腕を太ももに乗せて手首だけ外に出す","軽めのダンベルを持ち、手首だけを巻き上げてゆっくり下ろす","手のひら上向き(表)20回→下向き(裏)20回"],
+        "軽い重量で回数多め。裏(下向き)は特に軽く","重くする(手首は壊れやすい関節)")],
+    ["グーパー運動 50回","指筋・突き指予防",
+      D(["全力でグーを握る","指を全開にしてパー","テンポよく50回"],
+        "お風呂の中でやると水の抵抗で負荷UP。親指のオーバーカット突き指は、バレー時に親指の付け根を1周テーピングすると根本予防になる",null)],
+    ["プランク30秒×3+デッドバグ10回×2","スパイクの土台の体幹",
+      D(["プランク:肘とつま先で支え、頭〜かかと一直線で30秒","デッドバグ:仰向けで両手両膝を上げる","対角の手と脚をゆっくり伸ばして戻す(左右交互)"],
+        "デッドバグは腰と床の隙間を潰したままやる","腰が床から浮く・お尻が上がる/下がる")]
+  ]},
+  lowerB:{name:"下半身B",sub:"足首・ふくらはぎ・攣り対策",time:"朝 9:00〜9:30/片脚立ちとタオルギャザーは夜のながら時間でも可",color:"#0E7C86",train:[
+    ["段差カーフレイズ 15回×3","アキレス腱の一生モノの保険",
+      D(["階段や段差につま先で立ち、かかとを空中に出す","2秒でかかとを上げる","4秒かけてかかとを深く下ろす(ここが最重要)"],
+        "「ゆっくり下ろす」がアキレス腱を強くする科学的に最良の方法。慣れたら片脚ずつ","反動でポンポン跳ねる")],
+    ["片脚立ち目つぶり 左右30秒×3","捻挫再発予防の核",
+      D(["素足で片脚立ちになる","安定したら目を閉じる","グラグラするのを足首の力で耐える"],
+        "左足首は最初壁の近くで。歯磨き中にやると習慣化しやすい。切れた靭帯の代わりに神経と筋肉が足首を守るようになる","目を開けたまま楽にクリアして満足する")],
+    ["タオルギャザー 2分","足裏の攣り対策+土台作り",
+      D(["床にフェイスタオルを敷く","椅子に座り、足指だけでタオルをたぐり寄せる","端まで来たら戻してもう1回"],
+        "足指の力は突き指予防にもつながる。テレビ見ながらでOK",null)],
+    ["チューブ足首4方向 各10回","特に外に返す動きが捻挫予防",
+      D(["床に座り、足にチューブをかける","上(すね側)・下(甲を伸ばす)・内・外の4方向にゆっくり動かす","左足首は特に丁寧に"],
+        "「外に返す動き(外反)」が捻挫予防に直結。反動を使わずゆっくり",null)]
+  ]},
+  recovery:{name:"回復ストレッチ",sub:"バレー翌日の体を回す日",time:"夜・風呂上がり(21〜23時)がベスト",color:"#2E9E6B",train:[
+    ["腸脛靭帯リリース 左右1分","右膝外側痛の直接ケア",
+      D(["横向きに寝て、太もも外側の下にボール(orフォームローラー)を置く","体重をかけて膝上〜股関節下をゆっくり転がす","痛い所は10秒止まって深呼吸"],
+        "痛気持ちいい程度で。ゴリゴリ強くやりすぎない",null)],
+    ["お尻ストレッチ 30秒×左右2","",
+      D(["仰向けで片膝を立て、反対の足首をその膝に乗せる(数字の4の形)","立てた脚の太もも裏を両手で持ち、胸に引き寄せる","お尻の伸びを感じて30秒キープ"],null,null)],
+    ["ハム&ふくらはぎ 各30秒×左右","",
+      D(["ハム:仰向けでタオルを足裏にかけ、膝を伸ばしたまま脚を上げる","ふくらはぎ:壁に手をつき、後ろ脚のかかとを床につけたまま壁を押す","ふくらはぎは膝伸ばし30秒+膝曲げ30秒の2種類やる"],
+        "膝を曲げたふくらはぎストレッチはヒラメ筋(攣りやすい筋肉)に効く",null)],
+    ["股関節90/90 30秒×左右","",
+      D(["床に座り、前脚を90度・後ろ脚も90度に開いて置く","背筋を伸ばしたまま胸を前脚の膝に近づける","お尻の深い所の伸びを感じて30秒"],null,null)]
+  ]},
+  volley:{name:"バレーの日",sub:"筋トレは休み・準備と回復に全振り",time:"ウォームアップはバレー直前10分/アイシングは終了直後",color:"#D64545",train:[
+    ["前:動的ウォームアップ10分","静的ストレッチはやらない",
+      D(["その場足踏み→軽いジャンプ 2分","レッグスイング:脚を前後・左右に振る 各10回","ワールドグレイテストストレッチ(ランジ+体をひねる)左右5回","チューブ外旋 軽く10回(肩の保険)","カーフレイズ20回(ふくらはぎ起動=攣り予防)"],
+        "試合前の長い静的ストレッチは瞬発力を下げるので動的のみ",null)],
+    ["昼:バナナ1本+塩分","攣り予防セット",
+      D(["昼食にバナナ1本追加(カリウム)","塩分タブレットか味噌汁","バレー中は15分おきに水を一口"],null,null)],
+    ["後:右膝アイシング15〜20分","継続が正解",
+      D(["氷のう or 保冷剤をタオル1枚巻いて膝に当てる","15〜20分で外す(やりすぎ注意)","痛みが強い日は帰宅後もう1回"],null,null)],
+    ["左足首サポーター装着","必須・忘れずに",
+      D(["バレー前に必ず装着","違和感があったら無理せずポジション相談"],null,null)]
+  ]},
+  rest:{name:"完全休養",sub:"休むのもトレーニング",time:"散歩は好きな時間に",color:"#7A8299",train:[
+    ["散歩30分ならOK","ランニングはまだ禁止",
+      D(["歩くのは血流が回って回復を早めるので◎","走るのはフェーズ2(5週目〜)から"],null,null)],
+    ["寝る前ストレッチ軽く","",
+      D(["風呂上がりに気持ちいい範囲で","頑張らない。伸ばして深呼吸するだけで十分"],null,null)]
+  ]}
+};
+
+const MEALS = [
+  ["朝:合計25g(米は必須)","足りない10gをどれか1つで埋める",
+    D(["基本セット:卵かけご飯+バナナ+ヨーグルト=約15g(卵6/ご飯4/ヨーグルト4/バナナ1)","目標25gまであと10g。どれか1つ足す:納豆(+8g)/卵もう1個(+6g)/ギリシャヨーグルトに変更(+6g)/牛乳1杯(+7g)/魚肉ソーセージ(+7g)","例:卵2個TKG+納豆+バナナ+ヨーグルト=約29gで満点"],
+      "朝が満点でも15時のプロテインは別枠で必要。朝・昼・15時・夜はそれぞれ独立ノルマ",null)],
+  ["昼:合計35g","いつもの昼に1品足すだけ",
+    D(["普段の定食(肉or魚メイン)=約20〜25g","足す1品:サラダチキン(+25g)/ゆで卵1個(+6g)/焼き鳥2本(+16g)","麺類だけの日は特に不足するので必ず1品追加"],null,null)],
+  ["15時:プロテイン+バナナ 25g","朝に関係なく毎日固定",
+    D(["粉プロテイン+牛乳200ml=約27g(コスパ最強・カロリーも稼げる)","バナナ1本","在宅勤務の休憩に固定するのがコツ"],
+      "粉1kg約4,000円で33回分=セブンのジュースの半額以下",null)],
+  ["夜:合計35g","",
+    D(["肉か魚を手のひら1枚分(約120g)=タンパク質25〜30g","ご飯1膳(+4g)。トレした日は茶碗半分増し","味噌汁をつけると塩分・マグネシウム補給にもなる(攣り対策)"],null,null)],
+  ["寝る前:ヨーグルト","睡眠中の筋合成を助ける",
+    D(["就寝30分〜1時間前にヨーグルト1個(ギリシャなら+10g)","ドカ食いはしない(睡眠の質が下がる)"],null,null)]
+];
+const NIGHT = [
+  ["風呂上がりストレッチ5分","体が温まった状態が一番伸びる",
+    D(["湯船に浸かる(シャワーだけより回復が段違い)","風呂上がりにお尻・ハム・ふくらはぎを各30秒","回復ストレッチの日は15分フルでやる"],null,null)],
+  ["23:30までに就寝(7時間)","筋肉は寝ている間に作られる",
+    D(["就寝90分前に風呂→体温が下がるタイミングで自然に眠くなる","寝る前30分はスマホの明るさを下げる","最低ラインは6.5時間。ここを削ると全部無駄になる"],null,null)]
+];
+
+const DW = ["月","火","水","木","金","土","日"];
+
+let volleyDays = [];
+let checks = {};
+let weights = {};   // { "2026-07-31": 66.0 }
+let selIdx = null;
+let openDetails = {};   // 表示中のやり方(描画で維持)
+
+function monday(d){
+  const x = new Date(d); const wd = (x.getDay()+6)%7;
+  x.setDate(x.getDate()-wd); x.setHours(0,0,0,0); return x;
+}
+function fmt(d){
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+const today = new Date();
+const week0 = monday(today);
+const todayIdx = (today.getDay()+6)%7;
+
+function buildPlan(){
+  const plan = new Array(7).fill(null);
+  volleyDays.forEach(i=>plan[i]="volley");
+  for(let i=0;i<7;i++){
+    const prev = (i+6)%7;
+    if(plan[i]===null && plan[prev]==="volley"){ plan[i]="recovery"; }
+  }
+  let restSet=false;
+  for(let i=6;i>=0;i--){ if(plan[i]===null && !restSet){ plan[i]="rest"; restSet=true; } }
+  const rot=["lowerA","shoulder","lowerB","shoulder"]; let r=0;
+  for(let i=0;i<7;i++){ if(plan[i]===null){ plan[i]=rot[r%4]; r++; } }
+  return plan;
+}
+
+async function load(){
+  try{ const v = await window.storage.get("yuya:volleydays"); if(v) volleyDays = JSON.parse(v.value); }catch(e){}
+  try{ const c = await window.storage.get("yuya:checks"); if(c) checks = JSON.parse(c.value); }catch(e){}
+  try{ const w = await window.storage.get("yuya:weight"); if(w) weights = JSON.parse(w.value); }catch(e){}
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate()-30);
+  let dirty=false;
+  for(const k in checks){ if(new Date(k) < cutoff){ delete checks[k]; dirty=true; } }
+  if(dirty) saveChecks();
+}
+async function saveVolley(){
+  try{ await window.storage.set("yuya:volleydays", JSON.stringify(volleyDays)); }catch(e){ toast("保存できませんでした"); }
+}
+async function saveChecks(){
+  try{ await window.storage.set("yuya:checks", JSON.stringify(checks)); }catch(e){ toast("保存できませんでした"); }
+}
+async function saveWeights(){
+  try{ await window.storage.set("yuya:weight", JSON.stringify(weights)); }catch(e){ toast("保存できませんでした"); }
+}
+
+/* ========== 体重ログ ========== */
+function weekAvg(offsetWeeks){
+  const start = new Date(week0); start.setDate(start.getDate() - offsetWeeks*7);
+  const vals = [];
+  for(let i=0;i<7;i++){
+    const d = new Date(start); d.setDate(d.getDate()+i);
+    const v = weights[fmt(d)];
+    if(typeof v === "number") vals.push(v);
+  }
+  if(!vals.length) return null;
+  return vals.reduce((a,b)=>a+b,0)/vals.length;
+}
+function renderWeight(){
+  const input = document.getElementById("wval");
+  const todayKey = fmt(new Date());
+  if(weights[todayKey]) input.value = weights[todayKey];
+
+  const thisW = weekAvg(0), lastW = weekAvg(1);
+  const latest = weights[todayKey] ?? null;
+  let diffHtml = "-";
+  if(thisW!==null && lastW!==null){
+    const diff = thisW - lastW;
+    const cls = diff>=0 ? "up":"dn";
+    diffHtml = `<span class="${cls}">${diff>=0?"+":""}${diff.toFixed(1)}kg</span>`;
+  }
+  document.getElementById("wstats").innerHTML = `
+    <div>今日<b>${latest!==null?latest.toFixed(1):"-"}</b></div>
+    <div>今週平均<b>${thisW!==null?thisW.toFixed(1):"-"}</b></div>
+    <div>先週比<b>${diffHtml}</b></div>
+    <div>目標まで<b>${thisW!==null?(70-thisW).toFixed(1)+"kg":"-"}</b></div>
+  `;
+
+  // ヘッダーの現在体重(最新の記録)を更新
+  const allE = Object.entries(weights).sort((a,b)=>a[0].localeCompare(b[0]));
+  document.getElementById("hdNow").textContent = allE.length ? allE[allE.length-1][1].toFixed(1) : "-";
+
+  const svg = document.getElementById("wchart");
+  const entries = Object.entries(weights)
+    .sort((a,b)=>a[0].localeCompare(b[0]))
+    .slice(-30);
+  if(entries.length < 2){
+    svg.innerHTML = `<text x="160" y="55" text-anchor="middle" font-size="11" fill="#7A8299">2日以上記録するとグラフが出ます</text>`;
+    return;
+  }
+  const vals = entries.map(e=>e[1]);
+  const lo = Math.min(...vals, 70) - 0.5;
+  const hi = Math.max(...vals, 70) + 0.5;
+  const X = i => 10 + i*(300/(entries.length-1));
+  const Y = v => 90 - (v-lo)/(hi-lo)*80;
+  const goalY = Y(70);
+  const pts = entries.map((e,i)=>`${X(i).toFixed(1)},${Y(e[1]).toFixed(1)}`).join(" ");
+  const last = entries[entries.length-1];
+  svg.innerHTML = `
+    <line x1="10" y1="${goalY}" x2="310" y2="${goalY}" stroke="#F5B921" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <text x="308" y="${goalY-4}" text-anchor="end" font-size="9" font-weight="700" fill="#C99A17">目標 70kg</text>
+    <polyline points="${pts}" fill="none" stroke="#2456C9" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${X(entries.length-1)}" cy="${Y(last[1])}" r="4" fill="#2456C9"/>
+    <text x="${Math.min(X(entries.length-1),290)}" y="${Math.max(Y(last[1])-8,10)}" text-anchor="middle" font-size="10" font-weight="800" fill="#14213D">${last[1].toFixed(1)}</text>
+  `;
+}
+
+function render(){
+  const plan = buildPlan();
+  const end = new Date(week0); end.setDate(end.getDate()+6);
+  document.getElementById("weekLabel").textContent =
+    (week0.getMonth()+1)+"/"+week0.getDate()+" - "+(end.getMonth()+1)+"/"+end.getDate();
+
+  const strip = document.getElementById("strip"); strip.innerHTML="";
+  for(let i=0;i<7;i++){
+    const d = new Date(week0); d.setDate(d.getDate()+i);
+    const t = TYPES[plan[i]];
+    const el = document.createElement("div");
+    el.className = "day-chip"+(i===selIdx?" sel":"")+(i===todayIdx?" today":"");
+    el.innerHTML = `<div class="dw">${DW[i]}</div><div class="dt">${d.getMonth()+1}/${d.getDate()}</div>`+
+      (plan[i]==="volley" ? `<span class="ball"></span>` :
+       `<span class="tag" style="color:${t.color};background:${t.color}18">${t.name.slice(0,4)}</span>`);
+    el.onclick = ()=>{ selIdx=i; openDetails={}; render(); };
+    strip.appendChild(el);
+  }
+
+  const i = selIdx, type = plan[i], t = TYPES[type];
+  const d = new Date(week0); d.setDate(d.getDate()+i);
+  const dateKey = fmt(d);
+  const dayChecks = checks[dateKey] || {};
+  const main = document.getElementById("main");
+
+  const isVolley = type==="volley";
+  const trainRows = t.train.map((x,n)=>taskRow("t"+n, x, dayChecks)).join("");
+  const mealRows  = MEALS.map((x,n)=>taskRow("m"+n, x, dayChecks)).join("");
+  const nightRows = NIGHT.map((x,n)=>taskRow("n"+n, x, dayChecks)).join("");
+  const total = t.train.length + MEALS.length + NIGHT.length;
+  const done = Object.values(dayChecks).filter(Boolean).length;
+  const pct = Math.min(100, Math.round(done/total*100));
+
+  main.innerHTML = `
+    <div class="card">
+      <div class="day-head">
+        <div class="day-big">${DW[i]}曜日${i===todayIdx?" · 今日":""}</div>
+        <div class="type-badge" style="background:${t.color}">${t.name}</div>
+      </div>
+      <div class="day-sub">${t.sub}</div>
+      <div class="time-chip">🕐 ${t.time}</div>
+
+      <div class="sec-label">${isVolley?"バレーの日のやること":"トレーニング(約30分)"}</div>
+      ${trainRows}
+
+      <div class="sec-label">食事(タンパク質 合計 約120g)</div>
+      ${mealRows}
+
+      <div class="sec-label">夜のルーティン</div>
+      ${nightRows}
+
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      <div class="progress-tx">${done} / ${total} 完了</div>
+    </div>
+    <button class="volley-btn ${isVolley?"on":""}" id="vbtn">
+      ${isVolley?"バレーの日を解除する":"この日をバレーの日にする"}
+    </button>
+  `;
+
+  main.querySelectorAll(".task-row").forEach(el=>{
+    el.onclick = async ()=>{
+      const id = el.parentElement.dataset.id;
+      if(!checks[dateKey]) checks[dateKey]={};
+      checks[dateKey][id] = !checks[dateKey][id];
+      await saveChecks(); render();
+    };
+  });
+  main.querySelectorAll(".howto-btn").forEach(el=>{
+    el.onclick = (ev)=>{
+      ev.stopPropagation();
+      const id = el.dataset.id;
+      openDetails[id] = !openDetails[id];
+      render();
+    };
+  });
+  document.getElementById("vbtn").onclick = async ()=>{
+    const turningOn = !volleyDays.includes(i);
+    if(turningOn) volleyDays.push(i);
+    else volleyDays = volleyDays.filter(x=>x!==i);
+    await saveVolley(); render();
+    toast(turningOn?"バレーの日に設定。翌日は自動で回復日になります":"解除しました");
+  };
+
+  document.getElementById("footNote").innerHTML =
+    "<b>使い方:</b> 各項目の「やり方」をタップすると詳しい手順が開きます。行をタップでチェック。バレーが決まったらその曜日で「バレーの日にする」を押すと、翌日が自動で回復日になります。チェックとバレー設定は保存されます。<br><b>ルール:</b> 関節の痛みが出たら即中止(「効いてるキツさ」とは別物)。ランニングはフェーズ1(〜4週目)は禁止。";
+}
+
+function taskRow(id, x, dayChecks){
+  const done = dayChecks[id] ? " done":"";
+  const open = openDetails[id] ? " open":"";
+  const sub = x[1] ? `<small>${x[1]}</small>` : "";
+  return `<div class="task${done}" data-id="${id}">
+    <div class="task-row">
+      <div class="cb">${done?"✓":""}</div>
+      <div class="tx">${x[0]}${sub}</div>
+      <button class="howto-btn${open}" data-id="${id}">やり方</button>
+    </div>
+    <div class="detail${open}">${x[2]}</div>
+  </div>`;
+}
+
+let toastTimer=null;
+function toast(msg){
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove("show"), 2600);
+}
+
+(async ()=>{
+  await load();
+  selIdx = todayIdx;
+  render();
+  renderWeight();
+  document.getElementById("wsave").onclick = async ()=>{
+    const v = parseFloat(document.getElementById("wval").value);
+    if(isNaN(v) || v < 40 || v > 120){ toast("40〜120の範囲で入力してください"); return; }
+    weights[fmt(new Date())] = Math.round(v*10)/10;
+    await saveWeights();
+    renderWeight();
+    toast("記録しました");
+  };
+})();
+
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
