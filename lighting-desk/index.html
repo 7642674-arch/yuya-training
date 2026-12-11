@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1枚絵ライティング台</title>
+<meta name="claude:search" content="画像生成AIで作った1枚の絵と法線マップ・深度マップを読み込み、光の位置や色、視差による奥行き、季節の切り替えをスライダーで動かすWebGLツール。夜の和風の路地のサンプル絵が最初から表示され、ドラッグで光源を動かせる。リライティング、2.5Dパララックス、ノーマルマップビューアとも呼ばれる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday creative tool, after dark
+   IDEA a stage lighting desk pointed at one painted backdrop
+   PICTURE the WebGL scene itself, relit live, with a glowing light marker you drag
+   COLOUR indigo night ground, paper-white ink, lantern red accent, amber for light
+   TYPE Zen Kaku Gothic New 900 for titles + 400 for text
+   LAYOUT laptop: stage left, control board right (sticky); phone: title, stage, seasons, board */
+:root{color-scheme:dark;--bg:#0d1022;--panel:#151a33;--panel2:#1b2142;--line:#2c335e;--ink:#f4efe4;--mute:#a7abc6;--red:#ff5a3c;--amb:#ffc46b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-weight:900;font-size:clamp(30px,4.2vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-weight:900;font-size:clamp(22px,2.6vw,30px);line-height:1.15;margin:0 0 8px}
+.lead{color:var(--mute);margin:0;max-width:62ch}
+.top{padding-bottom:12px}
+.desk{display:grid;gap:22px;grid-template-columns:minmax(0,1fr);padding-top:8px}
+@media(min-width:1000px){.desk{grid-template-columns:minmax(0,1fr) 350px;align-items:start}.board{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow-y:auto}}
+.stage{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;touch-action:none;cursor:crosshair;box-shadow:0 0 0 1px var(--line)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hint{position:absolute;left:12px;bottom:10px;font-size:13px;background:rgba(8,10,24,.72);padding:4px 10px;border-radius:99px;pointer-events:none}
+.err{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;margin:0}
+.under{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-top:14px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.tg,.pre,.btn{font:inherit;font-size:15px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--amb);color:#1b1206;border-color:var(--amb);font-weight:700}
+button:hover{border-color:var(--mute)}
+button:focus-visible,input:focus-visible,label.slot:focus-within{outline:2px solid var(--amb);outline-offset:2px}
+.sea{display:grid;grid-template-columns:auto minmax(120px,1fr);gap:12px;align-items:center;flex:1 1 420px}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.board{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+fieldset{border:0;margin:0 0 14px;padding:0}
+legend{font-weight:900;font-size:18px;padding:0;margin-bottom:6px}
+.row{display:grid;grid-template-columns:7.2em minmax(0,1fr) 3.4em;align-items:center;gap:8px;min-height:36px}
+.row label{font-size:14px}
+.row output{font-size:13px;color:var(--mute);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--line),#3e4680)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#3e4680}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--amb);margin-top:-7px;border:2px solid #1b1206}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--amb);border:2px solid #1b1206}
+.tgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.tg{text-align:left;font-size:14px;padding:6px 10px 6px 34px;position:relative;line-height:1.3}
+.tg::before{content:"";position:absolute;left:10px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:4px;border:2px solid var(--mute)}
+.tg[aria-pressed=true]{border-color:var(--amb)}
+.tg[aria-pressed=true]::before{background:var(--amb);border-color:var(--amb)}
+.pres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.pre{font-size:14px;padding:0 12px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:12px;margin-top:16px}
+label.slot{display:block;background:var(--panel);border:1px dashed var(--line);border-radius:10px;padding:8px;cursor:pointer;position:relative}
+label.slot.over{border-color:var(--amb);background:var(--panel2)}
+label.slot input{position:absolute;opacity:0;width:1px;height:1px}
+.slot canvas{width:100%;aspect-ratio:16/9;display:block;border-radius:6px;background:repeating-conic-gradient(#2a2f52 0 25%,#1d2140 0 50%) 0 0/14px 14px}
+.slot b{display:block;font-size:15px;margin-top:6px}
+.slot span{display:block;font-size:13px;color:var(--mute)}
+.slot .x{position:absolute;top:12px;right:12px;min-height:32px;min-width:32px;padding:0;border-radius:99px;background:rgba(8,10,24,.8);border:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer}
+.ptop{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:10px}
+.btn{background:var(--red);border-color:var(--red);font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;font:15px/1.75 "Zen Kaku Gothic New",system-ui,sans-serif;margin:12px 0 0}
+.two{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
+ol.steps{margin:12px 0 0;padding-left:1.4em;color:var(--ink)}
+ol.steps li{margin-bottom:8px}
+footer{color:var(--mute);font-size:13px}
+@media(prefers-reduced-motion:reduce){.hint{display:none}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>1枚絵ライティング台</h1>
+<p class="lead">Gemini（Nano Banana）で作った元絵・法線マップ・深度マップを入れると、光・奥行き・季節をスライダーで動かせます。いま映っているのはサンプルの夜の路地です。</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap desk">
+<section>
+  <div class="stage" id="stage"><canvas id="cv"></canvas><div class="hint">ドラッグで光を動かす ・ マウスで視点が動く</div></div>
+  <div class="under">
+    <div class="sea">
+      <div class="seg" id="seasons">
+        <button data-s="0" aria-pressed="true">夜</button><button data-s="1" aria-pressed="false">夜明け</button><button data-s="2" aria-pressed="false">春</button><button data-s="3" aria-pressed="false">雪</button>
+      </div>
+      <input type="range" id="r-season" min="0" max="3" step="0.01" value="0" aria-label="季節のブレンド">
+    </div>
+    <div class="seg" id="views">
+      <button data-v="0" aria-pressed="true">仕上がり</button><button data-v="1" aria-pressed="false">法線</button><button data-v="2" aria-pressed="false">深度</button><button data-v="3" aria-pressed="false">元の色</button>
+    </div>
+  </div>
+  <p class="note" id="seaNote">季節のボタンを押すと、同じ構図のまま絵がなめらかに切り替わります。</p>
+</section>
+
+<aside class="board" id="board">
+  <div class="pres">
+    <button class="pre" data-p="lantern">提灯の夜</button>
+    <button class="pre" data-p="front">正面光</button>
+    <button class="pre" data-p="back">逆光</button>
+    <button class="pre" data-p="reset">リセット</button>
+  </div>
+  <fieldset><legend>光</legend><div data-g="光"></div></fieldset>
+  <fieldset><legend>奥行き</legend><div data-g="奥行き"></div></fieldset>
+  <fieldset><legend>動き・表示</legend>
+    <div class="tgs">
+      <button class="tg" data-k="follow" aria-pressed="true">マウスで視点が動く</button>
+      <button class="tg" data-k="sway" aria-pressed="false">視点を自動でゆらす</button>
+      <button class="tg" data-k="orbit" aria-pressed="false">光をぐるっと回す</button>
+      <button class="tg" data-k="cycle" aria-pressed="false">季節を自動で巡る</button>
+      <button class="tg" data-k="showL" aria-pressed="true">光の位置を表示</button>
+      <button class="tg" data-k="layers" aria-pressed="false">レイヤー合成で表示</button>
+      <button class="tg" data-k="key" aria-pressed="false">緑背景を透明にする</button>
+      <button class="tg" data-k="flipG" aria-pressed="false">法線の緑を反転</button>
+    </div>
+  </fieldset>
+</aside>
+</div></main>
+
+<section class="band" style="background:#11152c"><div class="wrap">
+<h2>素材を入れる</h2>
+<p class="lead">Gemini で作った画像を、それぞれの枠にドラッグするかクリックして選びます。入れていない枠は自動で補います（法線は深度や明るさから計算、季節は元絵を流用）。</p>
+<div class="slots" id="slots"></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+  <h2>Gemini に貼るプロンプト</h2>
+  <p class="lead">【元絵のテーマ】の部分を好きな景色に書き換えて使ってください。1回で全部は出ないので、1枚ずつ「次」で出してもらいます。</p>
+  <div class="ptop"><span class="note" id="copyMsg"></span><button class="btn" id="copy">プロンプトをコピー</button></div>
+<pre id="prompt">あなたは背景美術とゲーム素材の担当です。これから「1枚の絵」を元に、動かすための素材一式を作ります。すべて同じ構図・同じ画角・同じ解像度（16:9、1920×1080）で、ピクセル位置がぴったり重なるようにしてください。
+
+【元絵のテーマ】
+雨上がりの夜の、和風の商店街の路地。正面から見た店が横に並び、軒先に赤い提灯が一列に吊られている。縦長の木の看板が1つ。手前の石畳には、オレンジ色のキツネが1匹座ってこちらを見ている。手前・中景・奥がはっきり分かれる構図で、空は少しだけ見える。アニメの背景美術風。
+
+【作ってほしいもの（1回に1枚ずつ、番号順に）】
+1. 元絵
+2. 法線マップ：元絵と同じ構図。OpenGL形式（R＝右向き、G＝上向き、B＝手前向き）。平らな面は #8080FF。色・模様・影は入れない
+3. 深度マップ：グレースケール。手前ほど白、遠いほど黒。空は真っ黒。影や模様は入れない
+4. 夜明け版：構図・キツネ・提灯の位置はそのままで、時間だけ夜明けに
+5. 春版：同じく構図そのままで、桜が舞う春の昼に
+6. 雪版：同じく構図そのままで、雪の降る夜に
+7. 前景レイヤー：キツネと提灯だけ。それ以外は透明（透過できない場合は、それ以外を #00FF00 の単色で塗りつぶす）
+8. 中景レイヤー：店と石畳だけ。それ以外は透明（または #00FF00）
+9. 背景レイヤー：空と遠景だけ。店や提灯で隠れていた部分も自然に描き足して、穴のない1枚に
+
+【守ってほしいこと】
+・2枚目以降は、指示した部分以外を1ピクセルも動かさない
+・キツネはすべての絵で同じ子・同じポーズ・同じ位置
+・文字・ロゴ・透かしは入れない
+
+まず「1. 元絵」だけを出してください。私が「次」と言ったら、次の番号の画像を出してください。</pre>
+</div>
+<div>
+  <h2>流れ</h2>
+  <ol class="steps">
+    <li>Gemini アプリで画像生成（Nano Banana）を選び、左のプロンプトを貼る。</li>
+    <li>「次」と送って 9 枚まで出してもらい、それぞれ保存する。</li>
+    <li>上の枠に入れる。最低限「元絵」だけでも動きます。法線と深度があると光と奥行きが本物らしくなります。</li>
+    <li>透過が市松模様の絵で返ってきたら、緑背景で作り直してもらい「緑背景を透明にする」をオン。</li>
+    <li>光と季節を動かしながら、画面録画して動画にする（このページから動画ファイルは保存できません）。</li>
+  </ol>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap">最初の夜の路地・法線・深度・季節・レイヤーは、このページがその場で描いたサンプルです。読み込んだ画像はこのブラウザの中だけで使われ、どこにも送られません。</div></footer>
+
+<script>
+function main(){
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),stage=$('#stage');
+const W0=1280,H0=720,GY=520;
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+
+/* ---------- sample scene ---------- */
+const SHOPS=[[0,210,210],[210,250,170],[460,230,240],[690,270,190],[960,320,225]];
+const strY=x=>{const t=x/W0;return 300+160*t*(1-t)};
+const LANS=[...Array(7)].map((_,i)=>{const x=90+i*183;return[x,strY(x)+46]});
+const rng=seed=>{let s=seed;return()=>(s=s*16807%2147483647)/2147483647};
+const FAR=[[0,205],[120,175],[260,192],[370,128],[405,128],[430,92],[455,128],[520,150],[700,140],[860,172],[1000,132],[1120,160],[1280,142],[1280,GY],[0,GY]];
+const PAL=[
+ {sky:['#060b22','#1d2c5c'],far:'#121a38',wall:'#3b2a22',roof:'#1c1616',door:'#ffb35c',slat:'#2a1c16',noren:'#243866',lan:'#d9392a',lanIn:'#ffd27a',glow:.9,gr:['#2b2b38','#14141b'],stone:'#3a3a48',stars:1},
+ {sky:['#6c7cc2','#f7a97c'],far:'#5a5e8c',wall:'#6b4d3c',roof:'#3a2c2a',door:'#e3c49a',slat:'#563d30',noren:'#3c4f80',lan:'#c4453a',lanIn:'#ea9f80',glow:.12,gr:['#716a73','#4c4751'],stone:'#7f7882'},
+ {sky:['#9ad2ff','#ffe4ef'],far:'#a8bdd6',wall:'#8a6248',roof:'#4a3633',door:'#f3dcb8',slat:'#704e3a',noren:'#4d64a0',lan:'#e2412f',lanIn:'#ff9f80',glow:0,gr:['#a49c91','#857e75'],stone:'#b3ab9f',petal:1},
+ {sky:['#1c2846','#8d9dbd'],far:'#56637f',wall:'#4a3a33',roof:'#2b2324',door:'#ffc27a',slat:'#3a2d28',noren:'#2c406e',lan:'#d8432f',lanIn:'#ffd9a0',glow:.6,gr:['#e1e7f1','#c2cbd8'],stone:'#d2d9e4',snow:1}
+];
+const poly=(x,pts)=>{x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.fill()};
+const ell=(x,cx,cy,rx,ry,r=0)=>{x.beginPath();x.ellipse(cx,cy,rx,ry,r,0,Math.PI*2);x.fill()};
+const roofPts=(sx,w,t)=>[[sx-10,t+40],[sx+w+10,t+40],[sx+w-20,t],[sx+20,t]];
+function fox(x,o,cr,dk){
+  x.fillStyle=o;ell(x,1062,640,46,17,-.5);x.fillStyle=cr;ell(x,1100,617,15,10,-.5);
+  x.fillStyle=o;ell(x,1010,612,38,50);x.fillStyle=cr;ell(x,1010,602,18,30);
+  x.fillStyle=o;poly(x,[[988,532],[984,496],[1006,524]]);poly(x,[[1032,532],[1036,496],[1014,524]]);
+  x.beginPath();x.arc(1010,548,27,0,Math.PI*2);x.fill();
+  x.fillStyle=cr;ell(x,1010,563,15,10);
+  x.fillStyle=dk;poly(x,[[989,524],[986,504],[999,520]]);poly(x,[[1031,524],[1034,504],[1021,520]]);
+  ell(x,999,545,3,3.6);ell(x,1021,545,3,3.6);ell(x,1010,559,4,3);
+}
+function paint(x,p,parts){
+  if(parts.bg){
+    const g=x.createLinearGradient(0,0,0,GY);g.addColorStop(0,p.sky[0]);g.addColorStop(1,p.sky[1]);
+    x.fillStyle=g;x.fillRect(0,0,W0,GY+10);
+    if(p.stars){const r=rng(3);x.fillStyle='rgba(255,255,240,.8)';for(let i=0;i<90;i++){const s=r()*1.6+.4;x.fillRect(r()*W0,r()*190,s,s)}}
+    x.fillStyle=p.far;poly(x,FAR);
+  }
+  if(parts.mid){
+    const g=x.createLinearGradient(0,GY,0,H0);g.addColorStop(0,p.gr[0]);g.addColorStop(1,p.gr[1]);
+    x.fillStyle=g;x.fillRect(0,GY,W0,H0-GY);
+    x.strokeStyle=p.stone;x.lineWidth=2;
+    let y=GY+12,h=16;
+    for(let r=0;y<H0;r++){x.beginPath();x.moveTo(0,y);x.lineTo(W0,y);const st=60+r*28;for(let sx=(r%2)*st/2;sx<W0;sx+=st){x.moveTo(sx,y);x.lineTo(sx,y+h)}x.stroke();y+=h;h+=10}
+    SHOPS.forEach(([sx,w,t],i)=>{
+      x.fillStyle=p.wall;x.fillRect(sx+6,t+30,w-12,GY-t-30);
+      x.fillStyle=p.slat;for(let xx=sx+14;xx<sx+w-10;xx+=16)x.fillRect(xx,t+44,3,GY-t-44);
+      const dx=sx+w*.25,dw=w*.5;
+      if(p.glow){const rg=x.createRadialGradient(dx+dw/2,GY-70,10,dx+dw/2,GY-70,dw);rg.addColorStop(0,`rgba(255,170,80,${p.glow*.4})`);rg.addColorStop(1,'rgba(255,170,80,0)');x.fillStyle=rg;x.fillRect(sx,t+30,w,GY-t-30)}
+      x.fillStyle=p.door;x.fillRect(dx,GY-150,dw,150);
+      x.fillStyle=p.noren;x.fillRect(dx,GY-150,dw,48);
+      x.fillStyle=p.door;for(let k=1;k<4;k++)x.fillRect(dx+dw*k/4-1.5,GY-128,3,26);
+      x.fillStyle=p.roof;poly(x,roofPts(sx,w,t));
+      x.fillStyle='rgba(0,0,0,.35)';x.fillRect(sx-10,t+40,w+20,9);
+      if(p.snow){x.fillStyle='#eef3fa';poly(x,[[sx+20,t-5],[sx+w-20,t-5],[sx+w-12,t+12],[sx+12,t+12]])}
+      if(i===1){x.fillStyle='#e8dbc0';x.fillRect(404,240,38,140);x.fillStyle='#2a1a12';x.font='bold 30px serif';x.textAlign='center';x.fillText('灯',423,290);x.fillText('屋',423,340)}
+    });
+  }
+  if(parts.fg){
+    x.strokeStyle='#0d0b0b';x.lineWidth=3;x.beginPath();x.moveTo(0,300);x.quadraticCurveTo(640,380,W0,300);x.stroke();
+    LANS.forEach(([lx,ly])=>{
+      if(p.glow){const rg=x.createRadialGradient(lx,ly,10,lx,ly,120);rg.addColorStop(0,`rgba(255,140,60,${p.glow*.45})`);rg.addColorStop(1,'rgba(255,140,60,0)');x.fillStyle=rg;x.fillRect(lx-120,ly-120,240,240)}
+      x.strokeStyle='#0d0b0b';x.lineWidth=2;x.beginPath();x.moveTo(lx,strY(lx));x.lineTo(lx,ly-38);x.stroke();
+      const g=x.createRadialGradient(lx-7,ly-9,2,lx,ly,36);g.addColorStop(0,p.lanIn);g.addColorStop(1,p.lan);
+      x.fillStyle=g;ell(x,lx,ly,27,34);
+      x.strokeStyle='rgba(0,0,0,.25)';x.lineWidth=1.5;[.4,.75].forEach(k=>{x.beginPath();x.ellipse(lx,ly,27*k,34,0,0,Math.PI*2);x.stroke()});
+      x.fillStyle='#1a1210';x.fillRect(lx-14,ly-40,28,8);x.fillRect(lx-14,ly+31,28,8);
+      if(p.snow){x.fillStyle='#f2f6fb';x.fillRect(lx-15,ly-44,30,5)}
+    });
+    x.fillStyle='rgba(0,0,0,.35)';ell(x,1018,662,62,10);
+    fox(x,'#e8873a','#f6e6cf','#2e1c14');
+    if(p.petal){const r=rng(7);x.fillStyle='#ffc3d5';for(let i=0;i<160;i++)ell(x,r()*W0,r()*H0,2.5+r()*3,1.6+r()*1.6,r()*3)}
+    if(p.snow){const r=rng(11);x.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<230;i++){x.beginPath();x.arc(r()*W0,r()*H0,.8+r()*2,0,7);x.fill()}}
+  }
+}
+const gray=v=>{const c=Math.round(clamp(v)*255);return`rgb(${c},${c},${c})`};
+function paintDepth(x,detail){
+  x.fillStyle='#000';x.fillRect(0,0,W0,H0);
+  x.fillStyle=gray(.18);poly(x,FAR);
+  const g=x.createLinearGradient(0,GY,0,H0);g.addColorStop(0,gray(.45));g.addColorStop(1,gray(1));x.fillStyle=g;x.fillRect(0,GY,W0,H0-GY);
+  SHOPS.forEach(([sx,w,t],i)=>{
+    x.fillStyle=gray(.42);x.fillRect(sx+6,t+30,w-12,GY-t-30);
+    x.fillStyle=gray(.36);x.fillRect(sx+w*.25,GY-150,w*.5,150);
+    x.fillStyle=gray(.52);poly(x,roofPts(sx,w,t));x.fillStyle=gray(.55);x.fillRect(sx-10,t+40,w+20,9);
+    if(i===1){x.fillStyle=gray(.5);x.fillRect(404,240,38,140)}
+    if(detail){x.fillStyle='rgba(0,0,0,.05)';for(let xx=sx+14;xx<sx+w-10;xx+=16)x.fillRect(xx,t+44,3,GY-t-44)}
+  });
+  if(detail){x.strokeStyle='rgba(0,0,0,.08)';x.lineWidth=2;let y=GY+12,h=16;for(let r=0;y<H0;r++){x.beginPath();x.moveTo(0,y);x.lineTo(W0,y);const st=60+r*28;for(let sx=(r%2)*st/2;sx<W0;sx+=st){x.moveTo(sx,y);x.lineTo(sx,y+h)}x.stroke();y+=h;h+=10}}
+  LANS.forEach(([lx,ly])=>{const rg=x.createRadialGradient(lx-4,ly-4,2,lx,ly,34);rg.addColorStop(0,gray(.9));rg.addColorStop(1,gray(.72));x.fillStyle=rg;ell(x,lx,ly,27,34);x.fillStyle=gray(.74);x.fillRect(lx-14,ly-40,28,8);x.fillRect(lx-14,ly+31,28,8)});
+  fox(x,gray(.93),gray(.95),gray(.92));
+}
+function normalsFrom(src,strength){
+  const sw=src.naturalWidth||src.width,sh=src.naturalHeight||src.height;
+  const w=Math.min(sw,1280),h=Math.max(1,Math.round(sh*w/sw));
+  const c=mk(w,h),x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#000';x.fillRect(0,0,w,h);x.filter='blur(1.2px)';x.drawImage(src,0,0,w,h);x.filter='none';
+  const d=x.getImageData(0,0,w,h).data,L=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)L[i]=(d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114)/255;
+  const out=x.createImageData(w,h),o=out.data,s=strength*w/1280;
+  for(let y=0;y<h;y++)for(let q=0;q<w;q++){
+    const xl=Math.max(q-1,0),xr=Math.min(q+1,w-1),yu=Math.max(y-1,0),yd=Math.min(y+1,h-1);
+    const nx=-(L[y*w+xr]-L[y*w+xl])*s,ny=-(L[yu*w+q]-L[yd*w+q])*s,l=Math.hypot(nx,ny,1),j=(y*w+q)*4;
+    o[j]=(nx/l*.5+.5)*255;o[j+1]=(ny/l*.5+.5)*255;o[j+2]=(1/l*.5+.5)*255;o[j+3]=255;
+  }
+  x.putImageData(out,0,0);return c;
+}
+const S={s:PAL.map(p=>{const c=mk(W0,H0);paint(c.getContext('2d'),p,{bg:1,mid:1,fg:1});return c})};
+S.dep=mk(W0,H0);paintDepth(S.dep.getContext('2d'),false);
+{const hc=mk(W0,H0);paintDepth(hc.getContext('2d'),true);S.nrm=normalsFrom(hc,30)}
+['bg','mid','fg'].forEach(k=>{const c=mk(W0,H0);paint(c.getContext('2d'),PAL[0],{[k]:1});S[k]=c});
+const grad=mk(4,256);{const x=grad.getContext('2d'),g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,gray(.15));g.addColorStop(.55,gray(.4));g.addColorStop(1,gray(1));x.fillStyle=g;x.fillRect(0,0,4,256)}
+
+/* ---------- WebGL ---------- */
+const gl=cv.getContext('webgl',{antialias:false,premultipliedAlpha:false});
+if(!gl){stage.insertAdjacentHTML('beforeend','<p class="err">このブラウザでは WebGL が使えないため表示できません。</p>');return}
+const VS='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+const FS=`precision highp float;varying vec2 v;
+uniform sampler2D S0,S1,S2,S3,N,D,FG,MD,BG;
+uniform float season,par,focus,aspect,nStr,amb,inten,gloss,fall,view,layers,key,flipG,showL;
+uniform vec2 off;uniform vec3 L,lc;
+vec4 sea(vec2 u){vec4 a=texture2D(S0,u);a=mix(a,texture2D(S1,u),clamp(season,0.,1.));a=mix(a,texture2D(S2,u),clamp(season-1.,0.,1.));return mix(a,texture2D(S3,u),clamp(season-2.,0.,1.));}
+float dep(vec2 u){return texture2D(D,u).r;}
+vec4 lay(sampler2D t,vec2 u){vec4 c=texture2D(t,u);if(key>.5){float g=c.g-max(c.r,c.b);c.a*=1.-smoothstep(.12,.32,g);}return c;}
+void main(){
+ vec2 u=v;for(int i=0;i<5;i++){u=v-off*(dep(u)-focus)*par;}
+ vec3 alb;
+ if(layers>.5){vec2 o=off*par;vec4 b=lay(BG,v-o*(.12-focus));vec4 m=lay(MD,v-o*(.5-focus));vec4 f=lay(FG,v-o*(.9-focus));alb=b.rgb*b.a;alb=mix(alb,m.rgb,m.a);alb=mix(alb,f.rgb,f.a);}
+ else alb=sea(u).rgb;
+ vec3 n=texture2D(N,u).rgb*2.-1.;if(flipG>.5)n.y=-n.y;n=normalize(mix(vec3(0.,0.,1.),n,nStr));
+ float d=dep(u);vec3 P=vec3(u.x*aspect,u.y,d*.35);
+ vec3 Lv=L-P;float dist=length(Lv);Lv/=dist;float att=1./(1.+fall*dist*dist);
+ float df=max(dot(n,Lv),0.)*att;float sp=pow(max(dot(n,normalize(Lv+vec3(0.,0.,1.))),0.),48.)*gloss*att;
+ vec3 col=alb*(amb+df*lc*inten)+sp*lc*inten;
+ vec2 dd=(v-vec2(L.x/aspect,L.y))*vec2(aspect,1.);col+=lc*exp(-dot(dd,dd)*1400.)*showL;
+ if(view>.5&&view<1.5)col=n*.5+.5;else if(view>1.5&&view<2.5)col=vec3(d);else if(view>2.5)col=alb;
+ gl_FragColor=vec4(col,1.);}`;
+const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
+const pg=gl.createProgram();gl.attachShader(pg,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pg);gl.useProgram(pg);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const ap=gl.getAttribLocation(pg,'p');gl.enableVertexAttribArray(ap);gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
+const UL={};const U=n=>UL[n]||(UL[n]=gl.getUniformLocation(pg,n));
+const TN=['S0','S1','S2','S3','N','D','FG','MD','BG'],TX={};
+TN.forEach((n,i)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);
+  [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]].forEach(a=>gl.texParameteri(gl.TEXTURE_2D,a[0],a[1]));
+  gl.uniform1i(U(n),i);TX[n]={t,i}});
+const upload=(n,src)=>{const{t,i}=TX[n];gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  if(src)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4))};
+
+/* ---------- state & controls ---------- */
+const CT=[
+ {g:'光',id:'lx',n:'横の位置',min:0,max:1,step:.01,v:.32},
+ {g:'光',id:'ly',n:'縦の位置',min:0,max:1,step:.01,v:.55},
+ {g:'光',id:'lz',n:'光の高さ',min:.03,max:1.5,step:.01,v:.22},
+ {g:'光',id:'inten',n:'強さ',min:0,max:4,step:.05,v:1.9},
+ {g:'光',id:'temp',n:'色温度',min:0,max:1,step:.01,v:.82,f:v=>v<.4?'青白':v>.6?'暖色':'白'},
+ {g:'光',id:'fall',n:'光の届く狭さ',min:0,max:8,step:.1,v:2.5},
+ {g:'光',id:'amb',n:'環境光',min:0,max:1.2,step:.01,v:.32},
+ {g:'光',id:'gloss',n:'ツヤ',min:0,max:1.5,step:.01,v:.35},
+ {g:'光',id:'nStr',n:'凹凸の強さ',min:0,max:1.5,step:.01,v:1},
+ {g:'奥行き',id:'par',n:'視差の強さ',min:0,max:.08,step:.001,v:.03,f:v=>(v*1000).toFixed(0)},
+ {g:'奥行き',id:'focus',n:'ピントの位置',min:0,max:1,step:.01,v:.5}
+];
+const DEF=Object.fromEntries(CT.map(c=>[c.id,c.v]));
+const st={...DEF,season:0,view:0,follow:true,sway:false,orbit:false,cycle:false,showL:true,layers:false,key:false,flipG:false};
+document.querySelectorAll('[data-g]').forEach(box=>{box.innerHTML=CT.filter(c=>c.g===box.dataset.g).map(c=>`<div class="row"><label for="r-${c.id}">${c.n}</label><input type="range" id="r-${c.id}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.v}"><output id="o-${c.id}"></output></div>`).join('')});
+const fmt=id=>{const c=CT.find(c=>c.id===id);return c.f?c.f(st[id]):(+st[id]).toFixed(2)};
+const setVal=(id,v)=>{st[id]=v;const r=$('#r-'+id);if(r)r.value=v;const o=$('#o-'+id);if(o)o.textContent=fmt(id)};
+CT.forEach(c=>setVal(c.id,c.v));
+const press=(k,on)=>{st[k]=on;const b=document.querySelector(`.tg[data-k="${k}"]`);if(b)b.setAttribute('aria-pressed',on)};
+$('#board').addEventListener('input',e=>{const id=e.target.id.slice(2);if(!(id in DEF))return;if(id==='lx'||id==='ly')press('orbit',false);setVal(id,+e.target.value)});
+const PRE={
+ lantern:{lx:.32,ly:.55,lz:.22,inten:1.9,temp:.82,fall:2.5,amb:.32,gloss:.35,season:0},
+ front:{lx:.5,ly:.5,lz:1.2,inten:1.1,temp:.5,fall:.4,amb:.55,gloss:.2},
+ back:{lx:.5,ly:.96,lz:.12,inten:2.6,temp:.3,fall:1.2,amb:.22,gloss:.8},
+ reset:{...DEF,season:0}
+};
+document.querySelectorAll('.pre').forEach(b=>b.addEventListener('click',()=>{const p=PRE[b.dataset.p];press('orbit',false);Object.entries(p).forEach(([k,v])=>k==='season'?setSeason(v):setVal(k,v));if(b.dataset.p==='reset'){['sway','orbit','cycle','layers','key','flipG'].forEach(k=>press(k,false));press('follow',true);press('showL',true);syncLayers()}}));
+const seaNote=$('#seaNote');
+const syncLayers=()=>{seaNote.textContent=st.layers?(layerReady?'レイヤー合成中：前景・中景・背景が別々の深さで動きます。季節の切り替えは止まります。':'レイヤー画像がまだありません。下の「前景・中景・背景」に入れてください。'):'季節のボタンを押すと、同じ構図のまま絵がなめらかに切り替わります。'};
+document.querySelectorAll('.tg').forEach(b=>b.addEventListener('click',()=>{press(b.dataset.k,!st[b.dataset.k]);if(b.dataset.k==='layers')syncLayers()}));
+const setSeason=s=>{st.season=s;$('#r-season').value=s;document.querySelectorAll('#seasons button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===Math.round(s)))};
+document.querySelectorAll('#seasons button').forEach(b=>b.addEventListener('click',()=>{press('cycle',false);setSeason(+b.dataset.s)}));
+$('#r-season').addEventListener('input',e=>{press('cycle',false);setSeason(+e.target.value)});
+document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>{st.view=+b.dataset.v;document.querySelectorAll('#views button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+
+/* ---------- slots ---------- */
+const SL=[
+ {k:'s0',n:'元絵',h:'プロンプトの 1'},{k:'nrm',n:'法線マップ',h:'青紫っぽい絵・2'},{k:'dep',n:'深度マップ',h:'白が手前・3'},
+ {k:'s1',n:'夜明け版',h:'4'},{k:'s2',n:'春版',h:'5'},{k:'s3',n:'雪版',h:'6'},
+ {k:'fg',n:'前景レイヤー',h:'7'},{k:'mid',n:'中景レイヤー',h:'8'},{k:'bg',n:'背景レイヤー',h:'9'}
+];
+const user={};
+$('#slots').innerHTML=SL.map(s=>`<label class="slot" id="sl-${s.k}"><input type="file" accept="image/*" id="f-${s.k}"><canvas width="320" height="180"></canvas><b>${s.n}</b><span class="stt"></span><button class="x" type="button" hidden aria-label="${s.n}を外す">×</button></label>`).join('');
+const thumb=(k,src)=>{const c=document.querySelector(`#sl-${k} canvas`),x=c.getContext('2d');x.clearRect(0,0,320,180);if(!src)return;const sw=src.naturalWidth||src.width,sh=src.naturalHeight||src.height,r=Math.max(320/sw,180/sh);x.drawImage(src,(320-sw*r)/2,(180-sh*r)/2,sw*r,sh*r)};
+const memo=new WeakMap();const nrmOf=(src,s)=>{let m=memo.get(src);if(!m){m={};memo.set(src,m)}return m[s]||(m[s]=normalsFrom(src,s))};
+let aspect=W0/H0,layerReady=true;
+function resolve(){
+  const own=!!user.s0,stt={},T={};
+  T.s0=user.s0||S.s[0];stt.s0=user.s0?'読み込み済み':'サンプル';
+  [1,2,3].forEach(i=>{const k='s'+i;T[k]=user[k]||(own?T.s0:S.s[i]);stt[k]=user[k]?'読み込み済み':own?'未設定（元絵を流用）':'サンプル'});
+  T.dep=user.dep||(own?grad:S.dep);stt.dep=user.dep?'読み込み済み':own?'未設定（上が奥の仮の深度）':'サンプル';
+  if(user.nrm){T.nrm=user.nrm;stt.nrm='読み込み済み'}
+  else if(user.dep){T.nrm=nrmOf(user.dep,30);stt.nrm='深度から自動で作成'}
+  else if(own){T.nrm=nrmOf(user.s0,8);stt.nrm='元絵の明るさから推定'}
+  else{T.nrm=S.nrm;stt.nrm='サンプル'}
+  ['fg','mid','bg'].forEach(k=>{T[k]=user[k]||(own?null:S[k]);stt[k]=user[k]?'読み込み済み':own?'未設定':'サンプル'});
+  layerReady=!!(T.fg||T.mid||T.bg);
+  const map={s0:'S0',s1:'S1',s2:'S2',s3:'S3',nrm:'N',dep:'D',fg:'FG',mid:'MD',bg:'BG'};
+  Object.entries(map).forEach(([k,n])=>{upload(n,T[k]);thumb(k,T[k]);const el=$('#sl-'+k);el.querySelector('.stt').textContent=stt[k];el.querySelector('.x').hidden=!user[k]});
+  aspect=(T.s0.naturalWidth||T.s0.width)/(T.s0.naturalHeight||T.s0.height);
+  stage.style.aspectRatio=String(aspect);syncLayers();
+}
+const load=(k,f)=>{if(!f||!f.type.startsWith('image/'))return;const im=new Image();im.onload=()=>{user[k]=im;resolve()};im.onerror=()=>{document.querySelector(`#sl-${k} .stt`).textContent='読み込めませんでした'};im.src=URL.createObjectURL(f)};
+SL.forEach(({k})=>{
+  const el=$('#sl-'+k);
+  $('#f-'+k).addEventListener('change',e=>{load(k,e.target.files[0]);e.target.value=''});
+  el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});
+  el.addEventListener('dragleave',()=>el.classList.remove('over'));
+  el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('over');load(k,e.dataTransfer.files[0])});
+  el.querySelector('.x').addEventListener('click',e=>{e.preventDefault();delete user[k];resolve()});
+});
+
+/* ---------- pointer ---------- */
+let ptr=[0,0],drag=false;
+const pos=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+const lightAt=e=>{const[px,py]=pos(e);press('orbit',false);setVal('lx',clamp(px));setVal('ly',clamp(1-py))};
+stage.addEventListener('pointerdown',e=>{drag=true;stage.setPointerCapture(e.pointerId);lightAt(e)});
+stage.addEventListener('pointermove',e=>{const[px,py]=pos(e);if(st.follow)ptr=[-(px*2-1),py*2-1];if(drag)lightAt(e)});
+['pointerup','pointercancel'].forEach(t=>stage.addEventListener(t,()=>{drag=false}));
+stage.addEventListener('pointerleave',()=>{if(!drag)ptr=[0,0]});
+
+/* ---------- copy ---------- */
+$('#copy').addEventListener('click',async()=>{const t=$('#prompt').textContent,m=$('#copyMsg');
+  try{await navigator.clipboard.writeText(t);m.textContent='コピーしました。Gemini に貼り付けてください。'}
+  catch(_){const r=document.createRange();r.selectNodeContents($('#prompt'));const s=getSelection();s.removeAllRanges();s.addRange(r);m.textContent='選択しました。Ctrl+C（Macは⌘C）でコピーしてください。'}});
+
+/* ---------- loop ---------- */
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const lcol=t=>{const cool=[.62,.76,1],wh=[1,1,1],warm=[1,.7,.4];return t<.5?cool.map((c,i)=>c+(wh[i]-c)*t*2):wh.map((c,i)=>c+(warm[i]-c)*(t-.5)*2)};
+let off=[0,0],sea=0;
+function frame(ms){
+  const t=ms/1000;
+  let tg=st.follow?ptr:[0,0];
+  if(st.sway&&!reduce)tg=[Math.sin(t*.5)*.8,Math.sin(t*.33)*.4];
+  off=off.map((o,i)=>o+(tg[i]-o)*.08);
+  if(st.orbit&&!reduce){setVal('lx',+(.5+.33*Math.cos(t*.6)).toFixed(3));setVal('ly',+(.55+.22*Math.sin(t*.6)).toFixed(3))}
+  if(st.cycle&&!reduce){const u=(t*.16)%6;const s=u<3?u:6-u;st.season=s;$('#r-season').value=s;sea=s}
+  else sea+=(st.season-sea)*.08;
+  const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  gl.viewport(0,0,w,h);
+  gl.uniform1f(U('season'),st.layers?0:sea);
+  ['par','focus','nStr','amb','inten','gloss','fall'].forEach(k=>gl.uniform1f(U(k),st[k]));
+  gl.uniform1f(U('aspect'),aspect);gl.uniform1f(U('view'),st.view);
+  gl.uniform1f(U('layers'),st.layers&&layerReady?1:0);gl.uniform1f(U('key'),st.key?1:0);gl.uniform1f(U('flipG'),st.flipG?1:0);gl.uniform1f(U('showL'),st.showL?1:0);
+  gl.uniform2f(U('off'),off[0],off[1]);gl.uniform3f(U('L'),st.lx*aspect,st.ly,st.lz);gl.uniform3fv(U('lc'),lcol(st.temp));
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  requestAnimationFrame(frame);
+}
+resolve();requestAnimationFrame(frame);
+}
+try{main()}catch(err){const p=document.createElement('p');p.className='err';p.textContent='表示中にエラーが起きました：'+err.message;document.getElementById('stage').appendChild(p)}
+</script>
+</body>
+</html>
