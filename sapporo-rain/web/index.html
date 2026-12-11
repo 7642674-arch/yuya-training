@@ -122,7 +122,7 @@ footer{color:var(--mute);font-size:13px;padding-bottom:28px}
   <div class="seg"><button class="tg" id="autoWalk" aria-pressed="false">自動で歩く</button><button id="resetCam">視点を戻す</button></div>
   <div data-g="walk" class="sub"></div>
   <p class="note">「歩いてみる」をオンにすると、ドラッグで見回し、<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> か矢印キーで移動、<kbd>Q</kbd><kbd>E</kbd> で上下します。スマホは画面の矢印ボタンで動けます。</p>
-  <p class="note">写真1枚から作った立体なので、動けるのは数メートルまでです。電柱や小屋の裏など写っていない部分は、ぼかした絵で埋めています。</p>
+  <p class="note">写真1枚から作った立体なので、動けるのは数メートルまでです。電柱や小屋の裏など写っていない部分は、Gemini で作った「手前のものを取り除いた背景」で埋めています。横を向いたときは、左右に描き足した背景が見えます。</p>
 </section>
 
 <section class="panel">
@@ -307,11 +307,11 @@ void main(){
 /* pass B: the relit image as a depth mesh, seen from the moving camera */
 const MESH_VS=HEAD+`
 in vec2 g;
-uniform sampler2D uGeo,uPGeo;uniform float uBg,uPlate,uStep;
+uniform sampler2D uGeo,uPGeo;uniform float uBg,uPlate,uStep;uniform vec2 uLo,uHi;
 uniform mat3 uRot;uniform vec3 uCam;
-out vec2 vt;out float vEdge;out float vZ;
+out vec2 vt;out vec2 vq;out float vEdge;out float vZ;
 void main(){
-  vt=g;
+  vt=g;vec2 q=g;
   float z;float e=0.;
   vec2 s=vec2(uStep)/uRes;
   if(uBg<.5){
@@ -320,13 +320,15 @@ void main(){
     float c=log(decodeZ(texture(uGeo,g+vec2(0.,s.y)))),d=log(decodeZ(texture(uGeo,g-vec2(0.,s.y))));
     e=max(max(abs(a+b-2.*lz),abs(c+d-2.*lz)),max(max(abs(a-lz),abs(b-lz)),max(abs(c-lz),abs(d-lz)))*.35);
   }else if(uPlate>.5){
-    z=decodeZ(texture(uPGeo,g));
+    /* the background can be wider than the photo: g spans it, q is where
+       that is in the photo's own coordinates (outside 0..1 = widened part) */
+    z=decodeZ(texture(uPGeo,g));q=mix(uLo,uHi,g);
   }else{
     z=decodeZ(texture(uGeo,g));
     for(int k=0;k<16;k++){float an=float(k)*.3927;vec2 o=vec2(cos(an),sin(an))*(k<8?24.:56.)/uRes;z=max(z,decodeZ(texture(uGeo,g+o)));}
     z*=1.03;
   }
-  vec2 px=g*uRes;
+  vq=q;vec2 px=q*uRes;
   vec3 X=vec3((px.x-uRes.x*.5)/uFx*z,(uHor-px.y)/uFx*z,-z);
   vec3 vv=transpose(uRot)*(X-uCam);
   float vz=-vv.z;vZ=vz;vEdge=e;
@@ -337,17 +339,18 @@ void main(){
   gl_Position=vec4(nd,zn,1.);   /* w=1: screen-linear interpolation, exact at rest */
 }`;
 const MESH_FS=HEAD+`
-in vec2 vt;in float vEdge;in float vZ;out vec4 o;
+in vec2 vt;in vec2 vq;in float vEdge;in float vZ;out vec4 o;
 uniform sampler2D uA,uPlateT,uPhoto;uniform float uBg,uPlate,uRW;
 void main(){
   vec2 a=vec2(vt.x,1.-vt.y);
   if(uBg<.5){
     vec2 ip=vt*uRes;vec2 dx=dFdx(ip),dy=dFdy(ip);
     float area=abs(dx.x*dy.y-dx.y*dy.x);float expd=pow(uRes.x/uRW,2.);
-    if(vEdge>.015&&expd/max(area,1e-6)>2.2)discard;
+    if(vEdge>.012&&expd/max(area,1e-6)>1.6)discard;
     o=vec4(texture(uA,a).rgb,vZ);
   }else if(uPlate>.5){
-    vec3 lit=textureLod(uA,a,5.).rgb,ph=lin(textureLod(uPhoto,vt,5.).rgb);
+    vec2 cq=clamp(vq,0.,1.);
+    vec3 lit=textureLod(uA,vec2(cq.x,1.-cq.y),5.).rgb,ph=lin(textureLod(uPhoto,cq,5.).rgb);
     o=vec4(lin(texture(uPlateT,vt).rgb)*clamp((lit+.003)/(ph+.003),0.,4.),vZ);
   }else{
     o=vec4(textureLod(uA,a,3.).rgb*.8,vZ);
@@ -513,7 +516,8 @@ const nReal=LAMPS.filter(L=>L.real>=0).length;
 $('#assets').innerHTML=[
  ['元の写真','あり',1],['深度マップ','あり',1],
  ['灯りの消灯画像（実測）',`${nReal} / ${LAMPS.length}`,nReal===LAMPS.length],
- ['隠れた部分の背景',meta.plate?'あり':'なし（ぼかしで代用）',!!meta.plate]
+ ['隠れた部分の背景',meta.plate?'あり':'なし（ぼかしで代用）',!!meta.plate],
+ ['左右に広げた背景',meta.bg_lo&&meta.bg_lo[0]<-.01?'あり':'なし',!!(meta.bg_lo&&meta.bg_lo[0]<-.01)]
 ].map(([k,v,ok])=>`<dt>${k}</dt><dd class="${ok?'ok':'miss'}">${v}</dd>`).join('');
 let now=0;
 const setOn=(i,on)=>{const L=LAMPS[i];if(L.on===on)return;L.on=on;if(on)L.t0=now;const b=$('#sw-'+i);press(b,on);b.textContent=on?'点灯':'消灯'};
@@ -548,7 +552,7 @@ function lampStep(L,dt){
 
 /* ---------- camera ---------- */
 const cam={x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,vy:0};
-const LIM={x:[-1.6,1.6],y:[-.4,1.2],z:[-4.5,1],yaw:[-.38,.38],pitch:[-.22,.22]};
+const LIM={x:[-1.4,1.4],y:[-.4,1.1],z:[-4,1],yaw:[-.17,.17],pitch:[-.18,.18]};
 const cl=(v,[a,b])=>Math.min(b,Math.max(a,v));
 function rot(){const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
   /* R = Ry*Rx, columns are the camera's right, up and back axes in world space */
@@ -669,7 +673,7 @@ function frame(ms){
   /* walking */
   const ox=cam.x,oz=cam.z;
   if(st.auto){autoT+=dt;const ph=(1-Math.cos(autoT*2*Math.PI/26))/2,sw=Math.sin(autoT*2*Math.PI/26);
-    cam.x+=(-.75*ph-cam.x)*.05;cam.z+=(-3.4*ph-cam.z)*.05;cam.y+=(.04*Math.sin(autoT*5.2)*ph-cam.y)*.2;cam.yaw+=(.2*sw-cam.yaw)*.05;cam.pitch+=(-.04*ph-cam.pitch)*.05}
+    cam.x+=(-.5*ph-cam.x)*.05;cam.z+=(-2.8*ph-cam.z)*.05;cam.y+=(.04*Math.sin(autoT*5.2)*ph-cam.y)*.2;cam.yaw+=(.09*sw-cam.yaw)*.05;cam.pitch+=(-.04*ph-cam.pitch)*.05}
   else{
     const f=(keys.has('f')?1:0)-(keys.has('b')?1:0),s=(keys.has('r')?1:0)-(keys.has('l')?1:0),u=(keys.has('u')?1:0)-(keys.has('d')?1:0);
     const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw),a=1-Math.exp(-dt*8);
@@ -701,7 +705,7 @@ function frame(ms){
   gl.clearColor(.012,.015,.022,1000);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.useProgram(MP.p);gl.bindVertexArray(mesh);
   common(MP);bindT(MP,'uGeo',0,TX.geo);bindT(MP,'uPGeo',1,TX.pgeo);bindT(MP,'uA',2,FA.t);bindT(MP,'uPlateT',3,TX.plate);bindT(MP,'uPhoto',4,TX.photo);
-  gl.uniformMatrix3fv(MP.u('uRot'),false,R);gl.uniform3fv(MP.u('uCam'),C);gl.uniform1f(MP.u('uStep'),STEP);gl.uniform1f(MP.u('uRW'),rw);gl.uniform1f(MP.u('uPlate'),meta.plate?1:0);
+  gl.uniformMatrix3fv(MP.u('uRot'),false,R);gl.uniform3fv(MP.u('uCam'),C);gl.uniform1f(MP.u('uStep'),STEP);gl.uniform1f(MP.u('uRW'),rw);gl.uniform1f(MP.u('uPlate'),meta.plate?1:0);gl.uniform2fv(MP.u('uLo'),meta.bg_lo||[0,0]);gl.uniform2fv(MP.u('uHi'),meta.bg_hi||[1,1]);
   const moved=Math.abs(cam.x)+Math.abs(cam.y)+Math.abs(cam.z)+Math.abs(cam.yaw)+Math.abs(cam.pitch)>1e-4;
   if(moved){gl.uniform1f(MP.u('uBg'),1);gl.drawElements(gl.TRIANGLES,gi.length,gl.UNSIGNED_INT,0)}
   gl.uniform1f(MP.u('uBg'),0);gl.drawElements(gl.TRIANGLES,gi.length,gl.UNSIGNED_INT,0);
