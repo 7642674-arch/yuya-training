@@ -19,7 +19,7 @@ const HOOK = `window.__dbg={st,cam,LAMPS,setOn,setOrb:(u,v,d)=>{orbP=fromScreen(
     r.fulfill({response: res, body: s, headers: {...res.headers(), 'content-type': 'text/html'}});
   });
   await p.goto(url);
-  await p.waitForFunction(() => window.__cbs && window.__cbs.length > 0 && window.__dbg, null, {timeout: 120000});
+  await p.waitForFunction(() => window.__cbs && window.__cbs.length > 0 && window.__dbg, null, {timeout: 900000});
   await p.evaluate(() => {const cv = document.getElementById('cv'); cv.style.width = '1920px'; cv.style.height = '1080px';});
   const base = await p.evaluate(() => performance.now());
   const t0 = Date.now();
