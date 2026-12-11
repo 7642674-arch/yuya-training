@@ -347,7 +347,7 @@ void main(){
     vec2 ip=vt*uRes;vec2 dx=dFdx(ip),dy=dFdy(ip);
     float area=abs(dx.x*dy.y-dx.y*dy.x);float expd=pow(uRes.x/uRW,2.);
     if(vEdge>.012&&expd/max(area,1e-6)>1.6)discard;
-    o=vec4(texture(uA,a).rgb,vZ);
+    o=vec4(texture(uA,a,-.6).rgb,vZ);   /* A is larger than the screen: lean sharp */
   }else if(uPlate>.5){
     vec2 cq=clamp(vq,0.,1.);
     vec3 lit=textureLod(uA,vec2(cq.x,1.-cq.y),5.).rgb,ph=lin(textureLod(uPhoto,cq,5.).rgb);
@@ -359,7 +359,7 @@ void main(){
 /* pass C: rain, orb, camera */
 const POST=HEAD+`
 in vec2 v;out vec4 o;
-uniform sampler2D uB;uniform float uMode,uExp,uNoise,uBloom,uTime;
+uniform sampler2D uB;uniform float uMode,uExp,uNoise,uBloom,uTime,uMoved;
 uniform mat3 uRot;uniform vec3 uCam;
 uniform vec3 uLP[NL],uLC[NL],uLT[NL];uniform float uLK[NL],uLI[NL];
 uniform vec3 uOP,uOC;uniform float uOI,uOn;
@@ -373,6 +373,7 @@ void main(){
     t=(floor(t*vec2(640.,360.))+.5)/vec2(640.,360.);
   }
   vec4 B=texture(uB,t);vec3 c=B.rgb;float sz=B.a;
+  c=max(c+.3*uMoved*(c-textureLod(uB,t,1.).rgb),0.);   /* light unsharp mask once walking: the mesh resamples the photo twice */
   vec2 px=vec2(t.x,1.-t.y)*uRes;
   if(uOn>.5){
     vec3 ov=transpose(uRot)*(uOP-uCam);float oz=-ov.z;
@@ -454,10 +455,12 @@ function target(w,h,depth){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);return{t,f,rb,w,h};
 }
 let FA=null,FB=null;
-function ensure(w,h){
-  if(FA&&FA.w===w&&FA.h===h)return;
-  [FA,FB].forEach(x=>{if(x){gl.deleteTexture(x.t);gl.deleteFramebuffer(x.f);if(x.rb)gl.deleteRenderbuffer(x.rb)}});
-  FA=target(w,h,false);FB=target(w,h,true);
+/* A (the relit photo) is kept sharper than the screen: walking forward
+   magnifies it, and it is resampled once more onto the mesh */
+function ensure(aw,ah,w,h){
+  const drop=x=>{if(x){gl.deleteTexture(x.t);gl.deleteFramebuffer(x.f);if(x.rb)gl.deleteRenderbuffer(x.rb)}};
+  if(!FA||FA.w!==aw||FA.h!==ah){drop(FA);FA=target(aw,ah,false)}
+  if(!FB||FB.w!==w||FB.h!==h){drop(FB);FB=target(w,h,true)}
 }
 
 /* ---------- lamps ---------- */
@@ -668,7 +671,10 @@ const bindT=(P,name,unit,t,target=gl.TEXTURE_2D)=>{gl.activeTexture(gl.TEXTURE0+
 const lampU=(P)=>{gl.uniform3fv(P.u('uLP'),LP);gl.uniform3fv(P.u('uLC'),LC);gl.uniform3fv(P.u('uLT'),LT);gl.uniform1fv(P.u('uLK'),LK);gl.uniform1fv(P.u('uLI'),LI)};
 function frame(ms){
   const dt=Math.min((ms-last)/1000,.1);last=ms;now=ms/1000;
-  if(dt>.045){if(++slow>20&&scale>.5){scale*=.85;slow=0}}else slow=Math.max(0,slow-1);
+  /* drop resolution when frames are slow, and win it back when they are fast */
+  if(dt>.045){if(++slow>20&&scale>.5){scale*=.85;slow=0}}
+  else if(dt<.024){if(--slow<-150&&scale<1){scale=Math.min(1,scale/.85);slow=0}}
+  else slow=Math.min(slow,0);
   runDemo();LAMPS.forEach((L,i)=>{lampStep(L,dt);LK[i]=Math.max(L.k,0);LT.set(L.tint,i*3)});
   /* walking */
   const ox=cam.x,oz=cam.z;
@@ -689,10 +695,11 @@ function frame(ms){
   const cw=Math.round(cv.clientWidth*dpr),ch=Math.round(cv.clientHeight*dpr);
   if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch}
   const rw=Math.max(320,Math.round(Math.min(cw,W)*scale)),rh=Math.round(rw*H/W);
-  ensure(rw,rh);
+  const aw=Math.max(rw,Math.round(Math.min(cw*1.6,W)*scale)),ah=Math.round(aw*H/W);
+  ensure(aw,ah,rw,rh);
   const R=new Float32Array(rot()),C=[cam.x,cam.y,cam.z];
   /* A */
-  gl.bindFramebuffer(gl.FRAMEBUFFER,FA.f);gl.viewport(0,0,rw,rh);gl.disable(gl.DEPTH_TEST);gl.useProgram(SP.p);gl.bindVertexArray(quad);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,FA.f);gl.viewport(0,0,aw,ah);gl.disable(gl.DEPTH_TEST);gl.useProgram(SP.p);gl.bindVertexArray(quad);
   common(SP);bindT(SP,'uPhoto',0,TX.photo);bindT(SP,'uNrm',1,TX.nrm);bindT(SP,'uGeo',2,TX.geo);bindT(SP,'uLay',3,TX.lay,gl.TEXTURE_2D_ARRAY);
   lampU(SP);gl.uniform1fv(SP.u('uLR'),LR);gl.uniform4fv(SP.u('uLE'),LE);gl.uniform1fv(SP.u('uReal'),RE);
   gl.uniform1f(SP.u('uCamH'),meta.cam_h);gl.uniform1f(SP.u('uTime'),now);gl.uniform1f(SP.u('uAmb'),st.amb);gl.uniform1f(SP.u('uView'),st.view);
@@ -713,7 +720,7 @@ function frame(ms){
   gl.bindTexture(gl.TEXTURE_2D,FB.t);gl.generateMipmap(gl.TEXTURE_2D);
   /* C */
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cw,ch);gl.useProgram(PP.p);gl.bindVertexArray(quad);
-  common(PP);bindT(PP,'uB',0,FB.t);lampU(PP);
+  common(PP);bindT(PP,'uB',0,FB.t);lampU(PP);gl.uniform1f(PP.u('uMoved'),moved?1:0);
   gl.uniformMatrix3fv(PP.u('uRot'),false,R);gl.uniform3fv(PP.u('uCam'),C);
   gl.uniform3fv(PP.u('uOP'),OP);gl.uniform3fv(PP.u('uOC'),st.orbCol);gl.uniform1f(PP.u('uOI'),st.oi);gl.uniform1f(PP.u('uOn'),st.orb&&!st.view?1:0);
   gl.uniform1f(PP.u('uRain'),st.rain&&!st.view?st.ra:0);gl.uniform1f(PP.u('uWind'),st.wind);gl.uniform1f(PP.u('uFocus'),st.focus);gl.uniform1f(PP.u('uShut'),st.shut);
