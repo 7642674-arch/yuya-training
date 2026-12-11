@@ -3,7 +3,8 @@ textures for the relighting page.
 
   python3 preprocess.py
 
-Inputs  (src/):  original.jpg, depth.jpg, off_<name>.jpg (one per light)
+Inputs  (src/):  original.jpg, depth.jpg, off_<name>.jpg (one per light),
+                 optional plate.jpg + plate_depth.jpg (foreground removed)
 Outputs (web/):  photo.jpg, light_<name>.png, geo.png, normal.png, meta.json
 """
 import json, glob, os
@@ -156,6 +157,28 @@ ground = ndi.gaussian_filter(ground, 2)
 geo = np.stack([q16 >> 8, q16 & 255, (ground * 255 + 0.5).astype(np.uint32)], -1).astype(np.uint8)
 Image.fromarray(geo).save(f'{OUT}/geo.png')
 meta.update(inv_near=float(1 / Z.min()), inv_far=1 / 400.0)
+
+# ---------------------------------------------------------------- clean plate
+# Optional: the same view with foreground objects removed (src/plate.jpg) and
+# its depth map (src/plate_depth.jpg). Fills what the walk reveals.
+meta['plate'] = False
+if os.path.exists(f'{SRC}/plate.jpg') and os.path.exists(f'{SRC}/plate_depth.jpg'):
+    pl = load(f'{SRC}/plate.jpg', (W, H))
+    shift, _, _ = phase_cross_correlation(lum(P8), lum(pl), upsample_factor=50)
+    pl = np.stack([ndi.shift(pl[..., c], shift, order=3, mode='nearest') for c in range(3)], -1)
+    Image.fromarray(np.clip(pl, 0, 255).astype(np.uint8)).save(f'{OUT}/plate.jpg', quality=92)
+    pd = load(f'{SRC}/plate_depth.jpg', (W, H)).mean(2).astype(np.float32) / 255.0
+    pd = cv2.medianBlur(pd, 5)
+    for _ in range(3):
+        pd = cv2.bilateralFilter(pd, 9, 0.04, 6)
+    pZ = np.exp(a * pd + b)
+    pZ[pd < 0.035] = 400.0
+    pq = np.clip((1 / pZ - 1 / 400.0) / (meta['inv_near'] - 1 / 400.0), 0, 1)
+    pq16 = (pq * 65535 + 0.5).astype(np.uint32)
+    pgeo = np.stack([pq16 >> 8, pq16 & 255, np.zeros_like(pq16)], -1).astype(np.uint8)
+    Image.fromarray(pgeo).save(f'{OUT}/plate_geo.png')
+    meta['plate'] = True
+    print('plate: shift', shift)
 
 with open(f'{OUT}/meta.json', 'w') as f:
     json.dump(meta, f, indent=1)

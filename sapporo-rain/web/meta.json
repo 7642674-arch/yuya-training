@@ -33,5 +33,6 @@
  ],
  "depth_model": "z=exp(a*d+b)",
  "inv_near": 0.25283413631350077,
- "inv_far": 0.0025
+ "inv_far": 0.0025,
+ "plate": false
 }
