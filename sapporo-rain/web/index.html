@@ -143,7 +143,7 @@ footer{color:var(--mute);font-size:13px;padding-bottom:28px}
 <section class="panel">
   <h2>音</h2>
   <div data-g="snd"></div>
-  <p class="note">音はすべてブラウザの中で合成しています。雨の量に合わせたざあざあ音、小屋のトタン屋根の雨だれ、水たまりの水滴、ときどき通る車の水はね、蛍光灯とネオンの 50Hz のうなり（札幌は東日本なので 50Hz）、歩くときの足音です。</p>
+  <p class="note">音はすべてブラウザの中で合成しています。小雨では雨粒が1つずつ「ポツン」と鳴り、強くなるほど数が増えてザーッという音に変わります。雨粒は水たまり・アスファルト・小屋のトタン屋根で鳴り分け、左の軒からは雨だれが落ち、樋には水が流れます。遠い音ほどこもって、路地に響きます。ほかに、ときどき通る車の水はね、蛍光灯とネオンの 50Hz のうなり（札幌は東日本なので 50Hz）、歩くときの足音が鳴ります。</p>
 </section>
 
 <section class="panel">
@@ -598,9 +598,22 @@ function lampAt(x,y){return LAMPS.findIndex(L=>{const s=toScreen(L.p);if(!s)retu
 $('#r-od').addEventListener('input',()=>{const s=toScreen(orbP);if(s)orbP=fromScreen(s[0]/W,s[1]/H,st.od)});
 
 /* ---------- sound: all synthesized ---------- */
+/* Light rain is single drops you can count; only heavy rain turns into a wash.
+   Each drop is a short sample from a bank made at start: puddle plinks (a
+   pitch that rises as the bubble rings), asphalt taps, tin-roof pings, and
+   heavy drips falling off the eave. Drops are placed at a distance: far ones
+   are quieter, duller and wetter in the alley's reverb. */
 let AC=null;const A={};
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+function mkBuf(dur,fn){const sr=AC.sampleRate,n=Math.ceil(dur*sr),b=AC.createBuffer(1,n,sr),d=b.getChannelData(0);fn(d,sr);let m=0;for(let i=0;i<n;i++)m=Math.max(m,Math.abs(d[i]));if(m>0)for(let i=0;i<n;i++)d[i]/=m;return b}
+const plinkBuf=()=>{const f0=rnd(900,2600),rise=rnd(.35,1.1),dec=rnd(.012,.03);return mkBuf(dec*7+.01,(d,sr)=>{let ph=0;for(let i=0;i<d.length;i++){const t=i/sr;ph+=2*Math.PI*f0*(1+rise*Math.min(t/(dec*2),1))/sr;d[i]=Math.sin(ph)*(1-Math.exp(-t/.0008))*Math.exp(-t/dec)+(t<.0015?(Math.random()*2-1)*.25*(1-t/.0015):0)}})};
+const tapBuf=()=>{const fs=[rnd(220,520),rnd(650,1200),rnd(1400,2400)],ds=[rnd(.007,.014),rnd(.003,.007),rnd(.0012,.003)];return mkBuf(.05,(d,sr)=>{let lp=0;for(let i=0;i<d.length;i++){const t=i/sr;let s=0;for(let k=0;k<3;k++)s+=Math.sin(2*Math.PI*fs[k]*t)*Math.exp(-t/ds[k])*(k?.55:1);lp+=.1*((Math.random()*2-1)*Math.exp(-t/.004)-lp);d[i]=s*.9+lp*.7}})};
+const tinBuf=()=>{const f=rnd(950,1750),R=[1,2.32,4.25,6.1],dec=rnd(.05,.12);return mkBuf(dec*6,(d,sr)=>{for(let i=0;i<d.length;i++){const t=i/sr;let s=0;for(let k=0;k<4;k++)s+=Math.sin(2*Math.PI*f*R[k]*t+k)*Math.exp(-t*(1+k*.7)/dec)/(1+k);d[i]=s+(t<.002?(Math.random()*2-1)*.6:0)}})};
+const dripBuf=()=>{const f0=rnd(330,600),dec=rnd(.045,.08);return mkBuf(.3,(d,sr)=>{let ph=0,lp=0;for(let i=0;i<d.length;i++){const t=i/sr;ph+=2*Math.PI*f0*(1+1.2*Math.min(t/.05,1))/sr;lp+=.22*((Math.random()*2-1)*Math.exp(-t/.014)-lp);d[i]=Math.sin(ph)*(1-Math.exp(-t/.0012))*Math.exp(-t/dec)+lp*1.1}})};
+function irBuf(sec){const sr=AC.sampleRate,n=Math.floor(sr*sec),b=AC.createBuffer(2,n,sr);for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){const t=i/sr;lp+=.35*((Math.random()*2-1)-lp);d[i]=lp*Math.exp(-t*4.2)*.5}[.009,.017,.026,.038,.052].forEach((e,k)=>{d[Math.floor((e+c*.004)*sr)]+=.35/(k+1)})}return b}
 function noiseBuf(sec){const b=AC.createBuffer(1,AC.sampleRate*sec,AC.sampleRate),d=b.getChannelData(0);let p=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;p=.97*p+.03*w;d[i]=w*.6+p*2}return b}
-function loopNoise(filterType,freq,q){const s=AC.createBufferSource();s.buffer=A.nb;s.loop=true;s.loopStart=Math.random();const f=AC.createBiquadFilter();f.type=filterType;f.frequency.value=freq;f.Q.value=q;const g=AC.createGain();g.gain.value=0;s.connect(f).connect(g).connect(A.bus);s.start(0,Math.random()*2);return g}
+function loopNoise(type,freq,q,out){const s=AC.createBufferSource();s.buffer=A.nb;s.loop=true;const f=AC.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;const g=AC.createGain();g.gain.value=0;s.connect(f).connect(g).connect(out);s.start(0,Math.random()*3);return g}
+function distBus(cut,send){const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=cut;const s=AC.createGain();s.gain.value=send;f.connect(A.bus);f.connect(s).connect(A.revIn);return f}
 function startAudio(){
   AC=new (window.AudioContext||window.webkitAudioContext)();
   A.nb=noiseBuf(4);
@@ -609,37 +622,54 @@ function startAudio(){
   A.lp=AC.createBiquadFilter();A.lp.type='lowpass';A.lp.frequency.value=18000;
   A.comp=AC.createDynamicsCompressor();
   A.bus=AC.createGain();A.bus.connect(A.hp).connect(A.lp).connect(A.comp).connect(A.master).connect(AC.destination);
-  A.hiss=loopNoise('highpass',4500,.5);A.mid=loopNoise('bandpass',1400,.35);A.rumble=loopNoise('lowpass',300,.5);
+  A.revIn=AC.createGain();const cv=AC.createConvolver();cv.buffer=irBuf(1.5);A.revIn.connect(cv).connect(A.bus);
+  A.near=distBus(16000,.12);A.mid=distBus(6000,.3);A.far=distBus(2600,.55);
+  A.bank={plink:[...Array(14)].map(plinkBuf),tap:[...Array(14)].map(tapBuf),tin:[...Array(8)].map(tinBuf),drip:[...Array(6)].map(dripBuf)};
+  A.wash=loopNoise('bandpass',2400,.45,A.far);A.hiss=loopNoise('bandpass',6000,.6,A.mid);A.rumble=loopNoise('lowpass',240,.6,A.bus);
+  const gp=AC.createStereoPanner();gp.pan.value=-.7;gp.connect(A.near);A.gutter=loopNoise('bandpass',620,2.5,gp);A.gutterP=gp;
   const hum=(f,type,pan)=>{const o=AC.createOscillator();o.type=type;o.frequency.value=f;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;const g=AC.createGain();g.gain.value=0;const p=AC.createStereoPanner();p.pan.value=pan;o.connect(lp).connect(g).connect(p).connect(A.bus);o.start();return{g,p}};
   A.tube=hum(100,'sine',.05);A.tube2=hum(200,'triangle',.05);A.neon=hum(100,'sawtooth',-.4);
-  A.next={drop:0,tin:0,drip:0,car:AC.currentTime+6,step:0};
+  A.next={drop:0,tin:0,eave:0,car:AC.currentTime+6,step:0,gut:0};
 }
-function env(node,t,a,peak,d){const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(1e-4,t+a+d);node.connect(g);return g}
-function burst(t,freq,q,dur,peak,pan){const s=AC.createBufferSource();s.buffer=A.nb;const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=q;const p=AC.createStereoPanner();p.pan.value=pan;s.connect(f);env(f,t,.002,peak,dur).connect(p).connect(A.bus);s.start(t,Math.random()*3,dur+.05)}
-function ping(t,f0,f1,dur,peak,pan,type='sine'){const o=AC.createOscillator();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);const p=AC.createStereoPanner();p.pan.value=pan;env(o,t,.003,peak,dur).connect(p).connect(A.bus);o.start(t);o.stop(t+dur+.05)}
+function play(buf,when,gain,pan,bus,rate=1){const s=AC.createBufferSource();s.buffer=buf;s.playbackRate.value=rate;const g=AC.createGain();g.gain.value=gain;const p=AC.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));s.connect(g).connect(p).connect(bus);s.start(when)}
 function car(t){const s=AC.createBufferSource();s.buffer=A.nb;s.loop=true;const f=AC.createBiquadFilter();f.type='bandpass';f.Q.value=.8;const g=AC.createGain();const p=AC.createStereoPanner();const d=4.5,dir=Math.random()<.5?-1:1;
   f.frequency.setValueAtTime(350,t);f.frequency.linearRampToValueAtTime(1500,t+d*.5);f.frequency.linearRampToValueAtTime(400,t+d);
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.32*st.cars,t+d*.5);g.gain.linearRampToValueAtTime(0,t+d);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3*st.cars,t+d*.5);g.gain.linearRampToValueAtTime(0,t+d);
   p.pan.setValueAtTime(-.9*dir,t);p.pan.linearRampToValueAtTime(.9*dir,t+d);
-  s.connect(f).connect(g).connect(p).connect(A.bus);s.start(t);s.stop(t+d+.1)}
+  s.connect(f).connect(g).connect(p).connect(A.mid);s.start(t);s.stop(t+d+.1)}
+const gap=rate=>-Math.log(1-Math.random())/rate;   /* Poisson: drops don't tick like a clock */
 function audioStep(speed){
   if(!AC)return;const t=AC.currentTime,r=st.rain?st.ra:0;
-  const S=(p,v)=>p.setTargetAtTime(v,t,.15);
+  const S=(p,v,k=.15)=>p.setTargetAtTime(v,t,k);
   S(A.master.gain,st.sound?st.vol:0);
   if(!st.sound)return;
   const cc=st.mode===2;S(A.hp.frequency,cc?300:20);S(A.lp.frequency,cc?3400:18000);
-  S(A.hiss.gain,.10*r);S(A.mid.gain,.22*r);S(A.rumble.gain,.30*Math.sqrt(r));
-  const kOf=id=>{const L=LAMPS.find(L=>L.id===id);return Math.max(L.k,0)};
+  /* the wash only builds up in heavy rain */
+  S(A.wash.gain,.20*r**1.8);S(A.hiss.gain,.07*r**2.2);S(A.rumble.gain,.22*r**1.5);
+  const yaw=cam.yaw*.8,N=A.next,ahead=t+.15;
+  if(N.gut<t){N.gut=t+.07;S(A.gutter.gain,r>.02?.05*r**.6*rnd(.4,1):0,.03)}
+  A.gutterP.pan.setTargetAtTime(Math.max(-1,-.7+yaw),t,.2);
+  const kOf=id=>Math.max(LAMPS.find(L=>L.id===id).k,0);
   const tk=kOf('tube')+.5*kOf('standsign'),nk=kOf('neon');
   S(A.tube.g.gain,.010*st.hum*tk);S(A.tube2.g.gain,.004*st.hum*tk);S(A.neon.g.gain,.0035*st.hum*nk);
-  const pan=x=>Math.max(-1,Math.min(1,x+cam.yaw*.8));
-  A.tube.p.pan.setTargetAtTime(pan(.05-cam.x*.2),t,.2);A.neon.p.pan.setTargetAtTime(pan(-.4-cam.x*.2),t,.2);
-  const N=A.next,ahead=t+.12;
-  while(N.drop<ahead){N.drop=Math.max(N.drop,t)+(.007+.05*(1-r))*(.5+Math.random());if(r>0)burst(N.drop,1500+Math.random()*5000,1.5+Math.random()*3,.012+Math.random()*.02,.05+.12*r*Math.random(),Math.random()*2-1)}
-  while(N.tin<ahead){N.tin=Math.max(N.tin,t)+(.06+.5*(1-r))*(.4+Math.random()*1.2);if(r>.05){ping(N.tin,2400+Math.random()*1800,1800+Math.random()*900,.05+Math.random()*.06,.035*r,.15+Math.random()*.2,'triangle');burst(N.tin,3200,2,.03,.05*r,.2)}}
-  while(N.drip<ahead){N.drip=Math.max(N.drip,t)+.25+Math.random()*1.4;if(r>.05)ping(N.drip,380+Math.random()*250,900+Math.random()*600,.05,.06*r,Math.random()*1.4-.7)}
+  A.tube.p.pan.setTargetAtTime(Math.max(-1,Math.min(1,.05+yaw-cam.x*.2)),t,.2);A.neon.p.pan.setTargetAtTime(Math.max(-1,Math.min(1,-.4+yaw-cam.x*.2)),t,.2);
+  if(r<=0){N.drop=N.tin=N.eave=t+.1}
+  else{
+    /* single drops all around: about 4 a second in a drizzle, ~190 in a downpour */
+    const rate=3+190*r*r;
+    while(N.drop<ahead){N.drop=Math.max(N.drop,t)+gap(rate);
+      const d=1+Math.random()**.6*16,bus=d<3?A.near:d<8?A.mid:A.far,g=Math.min(.8,.5/d)*rnd(.35,1),pan=rnd(-1,1)*(d<3?.95:.7)+yaw;
+      if(Math.random()<.42)play(pick(A.bank.plink),N.drop,g*.8,pan,bus,rnd(.85,1.2));
+      else play(pick(A.bank.tap),N.drop,g,pan,bus,rnd(.8,1.25));
+    }
+    /* the shelter's tin roof, just right of centre */
+    const tinRate=1.5+45*r**1.5;
+    while(N.tin<ahead){N.tin=Math.max(N.tin,t)+gap(tinRate);play(pick(A.bank.tin),N.tin,rnd(.04,.13)*(.5+.5*r),rnd(.05,.35)+yaw-cam.x*.15,A.mid,rnd(.9,1.12))}
+    /* heavy drips off the eave on the left: the "ポツン… ポツン" of a quiet night */
+    while(N.eave<ahead){N.eave=Math.max(N.eave,t)+rnd(.35,1.3)/(.5+r);play(pick(A.bank.drip),N.eave,rnd(.25,.5),-.6+rnd(-.12,.12)+yaw,A.near,rnd(.9,1.1))}
+  }
   if(N.car<t){if(st.cars>0)car(t+.05);N.car=t+(12+Math.random()*26)/(.3+st.cars)}
-  if(speed>.25&&N.step<t){N.step=t+.52/Math.min(speed,2.5)**.4;const p=(Math.random()-.5)*.3;burst(t+.01,700,.7,.09,.22,p);burst(t+.03,2600,1,.06,.07,p);ping(t+.01,140,70,.06,.08,p)}
+  if(speed>.25&&N.step<t){N.step=t+.52/Math.min(speed,2.5)**.4;const p=rnd(-.15,.15);play(pick(A.bank.drip),t+.01,.35,p,A.near,rnd(.55,.7));play(pick(A.bank.tap),t+.02,.4,p,A.near,rnd(.5,.65))}
 }
 $('#soundBtn').addEventListener('click',e=>{if(!AC)startAudio();if(AC.state==='suspended')AC.resume().catch(()=>{});st.sound=!st.sound;press(e.currentTarget,st.sound)});
 
